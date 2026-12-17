@@ -4,6 +4,8 @@
 
 A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for local and remote [Ollama](https://ollama.com/) servers. Built with vanilla JavaScript and Vite, it features real-time streaming, thinking/reasoning model support, multimodal file & screenshot attachments, LaTeX math and syntax-highlighted Markdown rendering, and a built-in client-side **Tool Calling** engine supporting both sandboxed JavaScript (Web Workers) and local Python scripts.
 
+![Ollama Web Client Screenshot](screenshots/01.png)
+
 ---
 
 ## ✨ Features
@@ -124,6 +126,17 @@ On Windows, you can launch the client in a chromeless Edge/Chrome app window (au
   .\create-desktop-shortcut.ps1
   ```
 
+#### 2D. macOS Standalone Desktop App Mode
+On macOS, you can launch the client locally with a double-click (automatically running `npm install` / `npm run build` on first run and starting `server.mjs` in the background):
+
+1. Make the launcher scripts executable once in Terminal:
+   ```bash
+   chmod +x start-app.command stop-app.command
+   ```
+2. Double-click `start-app.command` in Finder (opens as a standalone app window in Chrome/Edge, or in Safari as fallback).
+   - *Tip for Safari (macOS Sonoma+)*: Choose **File → Add to Dock** to pin it as a standalone macOS web app.
+   - To stop the background server manually, double-click `stop-app.command`.
+
 ---
 
 ### Option 2: Docker Container
@@ -207,6 +220,9 @@ docker compose up -d --build
 ├── Dockerfile                   # Multi-stage Docker build (Node 20 -> Nginx Alpine)
 ├── nginx.conf                   # Nginx SPA & caching configuration
 ├── start-app.ps1                # Windows desktop app launcher (Edge/Chrome --app)
+├── stop-app.ps1                 # Windows local server stopper
+├── start-app.command            # macOS desktop app launcher (Chrome/Edge --app or Safari)
+├── stop-app.command             # macOS local server stopper
 ├── Ollama Web Client.vbs        # Windowless Windows launcher
 ├── create-desktop-shortcut.ps1  # Windows Desktop shortcut generator
 ├── public/

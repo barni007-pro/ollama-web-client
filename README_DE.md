@@ -4,6 +4,8 @@
 
 Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Client für lokale und entfernte [Ollama](https://ollama.com/)-Server. Entwickelt mit Vanilla JavaScript und Vite, bietet er Echtzeit-Streaming, Unterstützung für Thinking-/Reasoning-Modelle, multimodale Datei- & Screenshot-Anhänge, LaTeX-Mathe- und Markdown-Rendering mit Syntax-Highlighting sowie eine integrierte clientseitige **Tool-Calling**-Engine für JavaScript (Web Worker) und lokale Python-Skripte.
 
+![Ollama Web Client Screenshot](screenshots/01.png)
+
 ---
 
 ## ✨ Funktionen
@@ -124,6 +126,17 @@ Unter Windows lässt sich der Client in einem rahmenlosen Edge-/Chrome-App-Fenst
   .\create-desktop-shortcut.ps1
   ```
 
+#### 2D. macOS Standalone-Desktop-App-Modus
+Unter macOS lässt sich der Client per Doppelklick lokal starten (führt beim ersten Start bei Bedarf automatisch `npm install` und `npm run build` aus und startet `server.mjs` im Hintergrund):
+
+1. Die Startskripte einmalig im Terminal ausführbar machen:
+   ```bash
+   chmod +x start-app.command stop-app.command
+   ```
+2. `start-app.command` im Finder per Doppelklick starten (öffnet die App im eigenen Fenster in Chrome/Edge oder als Fallback in Safari).
+   - *Tipp für Safari (ab macOS Sonoma)*: Über **Ablage → Zum Dock hinzufügen** lässt sich die Web-App direkt als eigenständige App im Dock ablegen.
+   - Zum manuellen Beenden des Hintergrund-Servers einfach `stop-app.command` per Doppelklick starten.
+
 ---
 
 ### Option 2: Docker-Container
@@ -207,6 +220,9 @@ docker compose up -d --build
 ├── Dockerfile                   # Multi-Stage-Docker-Build (Node 20 -> Nginx Alpine)
 ├── nginx.conf                   # Nginx-SPA- & Caching-Konfiguration
 ├── start-app.ps1                # Windows-Desktop-App-Starter (Edge/Chrome --app)
+├── stop-app.ps1                 # Windows-Skript zum Beenden des lokalen Servers
+├── start-app.command            # macOS-Desktop-App-Starter (Chrome/Edge --app oder Safari)
+├── stop-app.command             # macOS-Skript zum Beenden des lokalen Servers
 ├── Ollama Web Client.vbs        # Fensterloser Windows-Starter
 ├── create-desktop-shortcut.ps1  # Generator für die Windows-Desktop-Verknüpfung
 ├── public/
