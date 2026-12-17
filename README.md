@@ -1,5 +1,7 @@
 # 🦙 Ollama Web Client
 
+> 🇩🇪 [Deutsche Version (README_DE.md)](README_DE.md)
+
 A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for local and remote [Ollama](https://ollama.com/) servers. Built with vanilla JavaScript and Vite, it features real-time streaming, thinking/reasoning model support, multimodal file & screenshot attachments, LaTeX math and syntax-highlighted Markdown rendering, and a built-in client-side **Tool Calling** engine supporting both sandboxed JavaScript (Web Workers) and local Python scripts.
 
 ---
@@ -83,8 +85,8 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
 
 #### 1. Clone the repository and install dependencies
 ```bash
-git clone <your-repository-url>
-cd "Ollama Web Client"
+git clone https://github.com/barni007-pro/ollama-web-client.git
+cd ollama-web-client
 npm install
 ```
 
