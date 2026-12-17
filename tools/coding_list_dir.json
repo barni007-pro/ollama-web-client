@@ -1,0 +1,39 @@
+{
+  "id": "coding_list_dir_v1",
+  "version": 1,
+  "enabled": false,
+  "requireConfirmation": false,
+  "runtime": "python",
+  "timeoutMs": 30000,
+  "systemHint": "Nutze coding_list_dir, um die Ordner- und Dateistruktur eines Projekts zu erkunden. Typische Build-/Dependency-Ordner (wie node_modules oder .git) werden automatisch ausgeblendet.",
+  "schema": {
+    "type": "function",
+    "function": {
+      "name": "coding_list_dir",
+      "description": "Liest den Verzeichnisbaum eines lokalen Ordners (mit Tiefen- und Eintragsbegrenzung).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Pfad zum Verzeichnis (Standard: aktuelles Arbeitsverzeichnis '.')."
+          },
+          "max_depth": {
+            "type": "number",
+            "description": "Maximale Rekursionstiefe (Standard: 3, max. 8)."
+          },
+          "include_hidden": {
+            "type": "boolean",
+            "description": "Versteckte Dateien/Ordner (beginnend mit '.') einschließen (Standard: false)."
+          },
+          "max_entries": {
+            "type": "number",
+            "description": "Maximale Anzahl Einträge (Standard: 200, max. 1000)."
+          }
+        },
+        "required": []
+      }
+    }
+  },
+  "script": "import json\nimport sys\nimport os\nfrom pathlib import Path\n\ndef resolve_safe_path(raw_path, default=\".\"):\n    p = str(raw_path or \"\").strip() or default\n    target = Path(p).expanduser()\n    if not target.is_absolute():\n        target = Path.cwd() / target\n    resolved = target.resolve()\n    ws_root = os.environ.get(\"CODING_WORKSPACE_ROOT\", \"\").strip()\n    if ws_root:\n        root_resolved = Path(ws_root).expanduser().resolve()\n        try:\n            resolved.relative_to(root_resolved)\n        except ValueError:\n            raise ValueError(f\"Pfad liegt außerhalb von CODING_WORKSPACE_ROOT ({root_resolved}): {resolved}\")\n    return resolved\n\nSKIP_DIRS = {\n    \".git\", \"node_modules\", \"dist\", \"build\", \"__pycache__\",\n    \".venv\", \"venv\", \".next\", \".nuxt\", \".cache\", \"coverage\",\n    \"target\", \"bin\", \"obj\", \".idea\", \".vs\"\n}\n\ndef main():\n    try:\n        root = resolve_safe_path(args.get(\"path\"), \".\")\n        if not root.exists():\n            print(json.dumps({\"error\": f\"Verzeichnis nicht gefunden: {root}\"}, ensure_ascii=False))\n            return\n        if not root.is_dir():\n            print(json.dumps({\"error\": f\"Pfad ist kein Verzeichnis: {root}\"}, ensure_ascii=False))\n            return\n\n        max_depth = int(args.get(\"max_depth\") or 3)\n        max_depth = max(1, min(8, max_depth))\n        include_hidden = bool(args.get(\"include_hidden\", False))\n        max_entries = int(args.get(\"max_entries\") or 200)\n        max_entries = max(1, min(1000, max_entries))\n\n        lines = []\n        truncated = False\n\n        def walk(current_dir, depth):\n            nonlocal truncated\n            if depth > max_depth or truncated:\n                return\n            try:\n                entries = sorted(\n                    current_dir.iterdir(),\n                    key=lambda p: (not p.is_dir(), p.name.lower())\n                )\n            except PermissionError:\n                lines.append(\"  \" * (depth - 1) + \"[Zugriff verweigert]\")\n                return\n\n            for entry in entries:\n                if len(lines) >= max_entries:\n                    truncated = True\n                    return\n                name = entry.name\n                if not include_hidden and name.startswith(\".\"):\n                    continue\n                if entry.is_dir() and name in SKIP_DIRS:\n                    continue\n\n                indent = \"  \" * (depth - 1)\n                if entry.is_dir():\n                    lines.append(f\"{indent}{name}/\")\n                    if depth < max_depth:\n                        walk(entry, depth + 1)\n                else:\n                    try:\n                        size = entry.stat().st_size\n                    except OSError:\n                        size = -1\n                    size_str = f\" ({size} B)\" if size >= 0 else \"\"\n                    lines.append(f\"{indent}{name}{size_str}\")\n\n        walk(root, 1)\n        print(json.dumps({\n            \"path\": str(root),\n            \"max_depth\": max_depth,\n            \"total_shown\": len(lines),\n            \"truncated\": truncated,\n            \"tree\": \"\\n\".join(lines),\n        }, indent=2, ensure_ascii=False))\n    except Exception as exc:\n        print(json.dumps({\"error\": str(exc)}, ensure_ascii=False))\n\nmain()\n"
+}

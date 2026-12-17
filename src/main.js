@@ -4,8 +4,14 @@ import { readFile, buildAttachmentPrompt } from './files.js';
 import { openCropDialog } from './crop.js';
 import { exportChatToPdf } from './pdfExport.js';
 import { t, getLanguage, setLanguage, getLocale, applyTranslations } from './i18n.js';
-import { getEnabledTools, areToolsGloballyEnabled, setToolsGloballyEnabled } from './toolStorage.js';
-import { executeTool } from './toolSandbox.js';
+import {
+  getEnabledTools,
+  areToolsGloballyEnabled,
+  setToolsGloballyEnabled,
+  getCodingWorkspaceRoot,
+  setCodingWorkspaceRoot,
+} from './toolStorage.js';
+import { executeTool, pickLocalFolder } from './toolSandbox.js';
 import { initToolManagerUi } from './toolManagerUi.js';
 import { loadServers, getActiveServer, setActiveServerId } from './serverStorage.js';
 import { initServerManagerUi } from './serverManagerUi.js';
@@ -133,6 +139,9 @@ const els = {
   processesTbody: $('processes-tbody'),
   toolsEnabled: $('tools-enabled'),
   toolsBtn: $('tools-btn'),
+  codingWorkspaceInput: $('coding-workspace-input'),
+  codingWorkspaceBrowseBtn: $('coding-workspace-browse-btn'),
+  codingWorkspaceClearBtn: $('coding-workspace-clear-btn'),
   proxyAuthDialog: $('proxy-auth-dialog'),
   proxyAuthForm: $('proxy-auth-form'),
   proxyAuthDesc: $('proxy-auth-desc'),
@@ -140,6 +149,16 @@ const els = {
   proxyAuthUser: $('proxy-auth-user'),
   proxyAuthPass: $('proxy-auth-pass'),
   proxyAuthCancelBtn: $('proxy-auth-cancel-btn'),
+  toolConfirmDialog: $('tool-confirm-dialog'),
+  toolConfirmName: $('tool-confirm-name'),
+  toolConfirmRuntime: $('tool-confirm-runtime'),
+  toolConfirmWorkspaceRow: $('tool-confirm-workspace-row'),
+  toolConfirmWorkspaceValue: $('tool-confirm-workspace-value'),
+  toolConfirmCommandWrap: $('tool-confirm-command-wrap'),
+  toolConfirmCommand: $('tool-confirm-command'),
+  toolConfirmArgs: $('tool-confirm-args'),
+  toolConfirmDenyBtn: $('tool-confirm-deny-btn'),
+  toolConfirmApproveBtn: $('tool-confirm-approve-btn'),
 };
 
 // ---------- Hilfsfunktionen ----------
@@ -939,7 +958,109 @@ function buildSystemPromptWithToolHints(basePrompt, activeTools) {
   if (hints.length > 0) {
     parts.push(hints.join('\n'));
   }
+  const hasCodingTools = activeTools.some((tool) =>
+    String(tool?.schema?.function?.name || '').startsWith('coding_'),
+  );
+  const workspaceRoot = getCodingWorkspaceRoot();
+  if (hasCodingTools && workspaceRoot) {
+    parts.push(
+      `Aktives Projektverzeichnis (Workspace): ${workspaceRoot}. Alle coding_*-Tools arbeiten relativ zu diesem Verzeichnis und sind darauf beschränkt.`,
+    );
+  }
   return parts.join('\n\n');
+}
+
+function requestToolConfirmation(toolDef, toolArgs, signal) {
+  const dlg = els.toolConfirmDialog;
+  const toolName = toolDef?.schema?.function?.name || toolDef?.id || 'tool';
+
+  if (signal?.aborted) {
+    const abortErr = new Error('Tool-Ausführung abgebrochen.');
+    abortErr.name = 'AbortError';
+    return Promise.reject(abortErr);
+  }
+
+  if (!dlg || typeof dlg.showModal !== 'function') {
+    const ok = window.confirm(`${t('toolConfirm.title')}\n\n${toolName}\n${JSON.stringify(toolArgs, null, 2)}`);
+    return Promise.resolve(ok);
+  }
+
+  return new Promise((resolve, reject) => {
+    const isPy = toolDef?.runtime === 'python';
+    if (els.toolConfirmName) els.toolConfirmName.textContent = toolName;
+    if (els.toolConfirmRuntime) {
+      els.toolConfirmRuntime.textContent = t(isPy ? 'tools.runtimeBadgePy' : 'tools.runtimeBadgeJs');
+      els.toolConfirmRuntime.className = `tool-runtime-badge${isPy ? ' tool-runtime-badge-python' : ''}`;
+    }
+
+    const wsRoot = isPy ? getCodingWorkspaceRoot() : '';
+    if (els.toolConfirmWorkspaceRow && els.toolConfirmWorkspaceValue) {
+      if (wsRoot && toolName.startsWith('coding_')) {
+        els.toolConfirmWorkspaceValue.textContent = wsRoot;
+        els.toolConfirmWorkspaceRow.hidden = false;
+      } else {
+        els.toolConfirmWorkspaceRow.hidden = true;
+      }
+    }
+
+    const cmdText = typeof toolArgs?.command === 'string' && toolArgs.command.trim() ? toolArgs.command : '';
+    if (els.toolConfirmCommandWrap && els.toolConfirmCommand) {
+      if (cmdText) {
+        els.toolConfirmCommand.textContent = cmdText;
+        els.toolConfirmCommandWrap.hidden = false;
+      } else {
+        els.toolConfirmCommandWrap.hidden = true;
+      }
+    }
+
+    if (els.toolConfirmArgs) {
+      try {
+        els.toolConfirmArgs.textContent = JSON.stringify(toolArgs ?? {}, null, 2);
+      } catch {
+        els.toolConfirmArgs.textContent = String(toolArgs ?? '');
+      }
+    }
+
+    let settled = false;
+
+    const cleanup = () => {
+      els.toolConfirmApproveBtn?.removeEventListener('click', onApprove);
+      els.toolConfirmDenyBtn?.removeEventListener('click', onDeny);
+      dlg.removeEventListener('cancel', onCancel);
+      if (signal) signal.removeEventListener('abort', onAbort);
+      if (dlg.open) dlg.close();
+    };
+
+    const finish = (approved) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(approved);
+    };
+
+    const onApprove = () => finish(true);
+    const onDeny = () => finish(false);
+    const onCancel = (ev) => {
+      ev.preventDefault();
+      finish(false);
+    };
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      const abortErr = new Error('Tool-Ausführung abgebrochen.');
+      abortErr.name = 'AbortError';
+      reject(abortErr);
+    };
+
+    els.toolConfirmApproveBtn?.addEventListener('click', onApprove);
+    els.toolConfirmDenyBtn?.addEventListener('click', onDeny);
+    dlg.addEventListener('cancel', onCancel);
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+
+    dlg.showModal();
+    els.toolConfirmDenyBtn?.focus();
+  });
 }
 
 function parseToolCallArgs(rawArgs) {
@@ -1184,14 +1305,29 @@ async function sendMessage() {
             toolMsg.toolDurationMs = Math.round(performance.now() - t0);
           } else {
             try {
-              const output = await executeTool(
-                toolDef,
-                toolArgs,
-                state.abortController.signal,
-              );
-              toolMsg.content = output;
-              toolMsg.toolStatus = 'success';
-              toolMsg.toolDurationMs = Math.round(performance.now() - t0);
+              let approved = true;
+              if (toolDef.requireConfirmation) {
+                approved = await requestToolConfirmation(
+                  toolDef,
+                  toolArgs,
+                  state.abortController.signal,
+                );
+              }
+              if (!approved) {
+                toolMsg.content = t('toolCall.denied', { name: toolName });
+                toolMsg.toolStatus = 'error';
+                toolMsg.toolDurationMs = Math.round(performance.now() - t0);
+              } else {
+                const execStart = performance.now();
+                const output = await executeTool(
+                  toolDef,
+                  toolArgs,
+                  state.abortController.signal,
+                );
+                toolMsg.content = output;
+                toolMsg.toolStatus = 'success';
+                toolMsg.toolDurationMs = Math.round(performance.now() - execStart);
+              }
             } catch (toolErr) {
               if (toolErr.name === 'AbortError') {
                 toolMsg.content = t('message.aborted');
@@ -2099,6 +2235,57 @@ els.toolsEnabled?.addEventListener('change', () => {
 });
 els.toolsBtn?.addEventListener('click', () => toolManagerController.open());
 updateToolsButtonLabel();
+
+function syncCodingWorkspaceUi() {
+  const current = getCodingWorkspaceRoot();
+  if (els.codingWorkspaceInput && els.codingWorkspaceInput.value !== current) {
+    els.codingWorkspaceInput.value = current;
+  }
+  if (els.codingWorkspaceClearBtn) {
+    els.codingWorkspaceClearBtn.hidden = !current;
+  }
+}
+
+els.codingWorkspaceInput?.addEventListener('input', () => {
+  const value = els.codingWorkspaceInput.value.trim();
+  setCodingWorkspaceRoot(value);
+  if (els.codingWorkspaceClearBtn) {
+    els.codingWorkspaceClearBtn.hidden = !value;
+  }
+});
+
+els.codingWorkspaceInput?.addEventListener('change', () => {
+  const value = els.codingWorkspaceInput.value.trim();
+  setCodingWorkspaceRoot(value);
+  syncCodingWorkspaceUi();
+});
+
+els.codingWorkspaceBrowseBtn?.addEventListener('click', async () => {
+  if (!els.codingWorkspaceBrowseBtn) return;
+  els.codingWorkspaceBrowseBtn.disabled = true;
+  try {
+    const result = await pickLocalFolder({
+      initialPath: getCodingWorkspaceRoot(),
+      title: t('sidebar.codingWorkspaceDialogTitle'),
+    });
+    if (!result.cancelled && result.path) {
+      setCodingWorkspaceRoot(result.path);
+      syncCodingWorkspaceUi();
+    }
+  } catch (err) {
+    showToast(err?.message || String(err), 'error');
+  } finally {
+    els.codingWorkspaceBrowseBtn.disabled = false;
+  }
+});
+
+els.codingWorkspaceClearBtn?.addEventListener('click', () => {
+  setCodingWorkspaceRoot('');
+  syncCodingWorkspaceUi();
+  els.codingWorkspaceInput?.focus();
+});
+
+syncCodingWorkspaceUi();
 setSidebarCollapsed(lsBool('ollama_sidebar_collapsed'));
 renderServerSelector();
 renderSettingsSelector();

@@ -4,9 +4,18 @@ import webSearchGoogleJinaTool from '../tools/web_search_google_jina.json';
 import readWebpageTool from '../tools/read_webpage.json';
 import wikipediaTool from '../tools/wikipedia.json';
 import graphhopperTool from '../tools/graphhopper.json';
+import codingListDirTool from '../tools/coding_list_dir.json';
+import codingFindFilesTool from '../tools/coding_find_files.json';
+import codingGrepSearchTool from '../tools/coding_grep_search.json';
+import codingReadFileTool from '../tools/coding_read_file.json';
+import codingWriteFileTool from '../tools/coding_write_file.json';
+import codingEditFileTool from '../tools/coding_edit_file.json';
+import codingDeletePathTool from '../tools/coding_delete_path.json';
+import codingRunPowershellTool from '../tools/coding_run_powershell.json';
 
 export const TOOLS_STORAGE_KEY = 'ollama_custom_tools';
 export const TOOLS_ENABLED_STORAGE_KEY = 'ollama_tools_enabled';
+export const CODING_WORKSPACE_STORAGE_KEY = 'ollama_coding_workspace_root';
 export const TOOL_NAME_REGEX = /^[a-zA-Z0-9_-]+$/;
 export const DEFAULT_TIMEOUT_MS = 5000;
 export const MIN_TIMEOUT_MS = 100;
@@ -110,6 +119,14 @@ return { expression: expr, result };`,
     normalizeTool(readWebpageTool),
     normalizeTool(wikipediaTool),
     normalizeTool(graphhopperTool),
+    normalizeTool(codingListDirTool),
+    normalizeTool(codingFindFilesTool),
+    normalizeTool(codingGrepSearchTool),
+    normalizeTool(codingReadFileTool),
+    normalizeTool(codingWriteFileTool),
+    normalizeTool(codingEditFileTool),
+    normalizeTool(codingDeletePathTool),
+    normalizeTool(codingRunPowershellTool),
   ];
 }
 
@@ -153,6 +170,7 @@ export function normalizeTool(raw) {
     id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : generateToolId(),
     version: Number.isInteger(raw.version) && raw.version > 0 ? raw.version : 1,
     enabled: raw.enabled !== false,
+    requireConfirmation: Boolean(raw.requireConfirmation),
     runtime,
     timeoutMs,
     systemHint: typeof raw.systemHint === 'string' ? raw.systemHint.trim() : '',
@@ -227,6 +245,23 @@ export function setToolsGloballyEnabled(enabled) {
   localStorage.setItem(TOOLS_ENABLED_STORAGE_KEY, String(Boolean(enabled)));
 }
 
+export function getCodingWorkspaceRoot() {
+  try {
+    return (localStorage.getItem(CODING_WORKSPACE_STORAGE_KEY) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function setCodingWorkspaceRoot(workspacePath) {
+  const normalized = typeof workspacePath === 'string' ? workspacePath.trim() : '';
+  if (normalized) {
+    localStorage.setItem(CODING_WORKSPACE_STORAGE_KEY, normalized);
+  } else {
+    localStorage.removeItem(CODING_WORKSPACE_STORAGE_KEY);
+  }
+}
+
 export function getEnabledTools(tools = loadTools()) {
   return tools.filter((tool) => tool.enabled);
 }
@@ -261,6 +296,22 @@ export function toggleToolEnabled(id, enabled) {
     saveTools(tools);
   }
   return tools;
+}
+
+export function setToolsEnabledByPredicate(predicate, enabled) {
+  const tools = loadTools();
+  const nextState = Boolean(enabled);
+  let changed = 0;
+  for (const tool of tools) {
+    if (predicate(tool) && tool.enabled !== nextState) {
+      tool.enabled = nextState;
+      changed++;
+    }
+  }
+  if (changed > 0) {
+    saveTools(tools);
+  }
+  return { tools, changed };
 }
 
 /** Stellt alle Standard-Tools wieder her und überschreibt die gespeicherte Liste. */

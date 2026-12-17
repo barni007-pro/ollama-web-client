@@ -5,7 +5,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { handlePythonToolRequest } from './pythonRunner.mjs';
+import { handlePythonToolRequest, handleFolderPickerRequest } from './pythonRunner.mjs';
 import { handleOllamaProxyRequest } from './ollamaProxy.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -138,6 +138,11 @@ const server = http.createServer((req, res) => {
 
   if (urlPath === '/api/tools/python') {
     handlePythonToolRequest(req, res);
+    return;
+  }
+
+  if (urlPath === '/api/tools/pick-folder') {
+    handleFolderPickerRequest(req, res);
     return;
   }
 

@@ -172,33 +172,36 @@ export function runToolInSandbox(userCode, args = {}, timeoutMs = 5000, signal =
   });
 }
 
-const LOCAL_PYTHON_RUNNER_FALLBACK = 'http://127.0.0.1:4173/api/tools/python';
+const LOCAL_RUNNER_BASE_FALLBACK = 'http://127.0.0.1:4173';
 
-function getPythonRunnerEndpoints() {
+function getLocalRunnerEndpoints(apiPath) {
   const endpoints = [];
   try {
     const custom = (localStorage.getItem('ollama_python_runner_url') || '').trim();
     if (custom) {
-      const normalized = custom.endsWith('/api/tools/python')
-        ? custom
-        : `${custom.replace(/\/+$/, '')}/api/tools/python`;
-      endpoints.push(normalized);
+      const base = custom.replace(/\/api\/tools\/python\/?$/, '').replace(/\/+$/, '');
+      endpoints.push(`${base}${apiPath}`);
     }
   } catch {
     // ignorieren
   }
 
-  endpoints.push('/api/tools/python');
+  endpoints.push(apiPath);
 
   if (typeof window !== 'undefined') {
     const host = (window.location?.hostname || '').toLowerCase();
     const isLocalSameHost = host === '127.0.0.1' || host === 'localhost' || host === '::1';
-    if (!isLocalSameHost && !endpoints.includes(LOCAL_PYTHON_RUNNER_FALLBACK)) {
-      endpoints.push(LOCAL_PYTHON_RUNNER_FALLBACK);
+    const fallback = `${LOCAL_RUNNER_BASE_FALLBACK}${apiPath}`;
+    if (!isLocalSameHost && !endpoints.includes(fallback)) {
+      endpoints.push(fallback);
     }
   }
 
   return endpoints;
+}
+
+function getPythonRunnerEndpoints() {
+  return getLocalRunnerEndpoints('/api/tools/python');
 }
 
 /**
@@ -225,11 +228,18 @@ export async function runPythonTool(userCode, args = {}, timeoutMs = 15000, sign
   }
 
   const effectiveTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 15000;
+  let workspaceRoot = '';
+  try {
+    workspaceRoot = (localStorage.getItem('ollama_coding_workspace_root') || '').trim();
+  } catch {
+    // ignorieren
+  }
   const payload = JSON.stringify({
     script: userCode,
     args: args && typeof args === 'object' ? args : {},
     name: typeof toolName === 'string' ? toolName : '',
     timeoutMs: effectiveTimeout,
+    workspaceRoot,
   });
 
   const endpoints = getPythonRunnerEndpoints();
@@ -304,4 +314,70 @@ export function executeTool(toolDef, args = {}, signal = null) {
     return runPythonTool(script, args, timeoutMs, signal, toolName);
   }
   return runToolInSandbox(script, args, timeoutMs, signal);
+}
+
+/**
+ * Öffnet den nativen Ordner-Auswahldialog über den lokalen Server (/api/tools/pick-folder).
+ * @param {object} [opts]
+ * @param {string} [opts.initialPath='']
+ * @param {string} [opts.title='']
+ * @returns {Promise<{ cancelled: boolean, path: string }>}
+ */
+export async function pickLocalFolder({ initialPath = '', title = '' } = {}) {
+  const endpoints = getLocalRunnerEndpoints('/api/tools/pick-folder');
+  const payload = JSON.stringify({
+    initialPath: typeof initialPath === 'string' ? initialPath : '',
+    title: typeof title === 'string' ? title : '',
+  });
+
+  let lastUnavailableError = '';
+
+  for (let i = 0; i < endpoints.length; i++) {
+    const endpoint = endpoints[i];
+    const hasNext = i + 1 < endpoints.length;
+
+    let res;
+    try {
+      res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+      });
+    } catch (err) {
+      lastUnavailableError = `${endpoint}: ${err?.message || err}`;
+      if (hasNext) continue;
+      throw new Error(
+        `Lokaler Ordner-Dialog nicht erreichbar (${lastUnavailableError}). ` +
+          'Bitte starte den lokalen Server (start-app.ps1 oder "node server.mjs").',
+      );
+    }
+
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      lastUnavailableError = `${endpoint}: HTTP ${res.status}`;
+      if (hasNext) continue;
+      throw new Error(
+        'Der lokale Ordner-Dialog (/api/tools/pick-folder) ist nicht erreichbar. ' +
+          'Bitte starte den lokalen Server neu (start-app.ps1 oder "node server.mjs").',
+      );
+    }
+
+    if ((res.status === 404 || res.status === 405) && hasNext) {
+      lastUnavailableError = `${endpoint}: HTTP ${res.status}`;
+      continue;
+    }
+
+    if (!res.ok || !data?.ok) {
+      throw new Error(data?.error || `Ordner-Auswahl fehlgeschlagen (HTTP ${res.status}).`);
+    }
+
+    return {
+      cancelled: Boolean(data.cancelled),
+      path: typeof data.path === 'string' ? data.path : '',
+    };
+  }
+
+  throw new Error(`Lokaler Ordner-Dialog nicht erreichbar (${lastUnavailableError || 'unbekannter Fehler'}).`);
 }

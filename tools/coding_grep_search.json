@@ -1,0 +1,49 @@
+{
+  "id": "coding_grep_search_v1",
+  "version": 1,
+  "enabled": false,
+  "requireConfirmation": false,
+  "runtime": "python",
+  "timeoutMs": 30000,
+  "systemHint": "Nutze coding_grep_search, um gezielt nach Funktionen, Symbolen, Fehlermeldungen oder Textstellen in Dateien zu suchen, statt viele Dateien blind zu lesen.",
+  "schema": {
+    "type": "function",
+    "function": {
+      "name": "coding_grep_search",
+      "description": "Durchsucht Dateien nach Text oder regulären Ausdrücken und liefert Datei, Zeilennummer und Zeile zurück.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Suchbegriff oder regulärer Ausdruck."
+          },
+          "path": {
+            "type": "string",
+            "description": "Datei oder Verzeichnis zum Durchsuchen (Standard: '.')."
+          },
+          "file_pattern": {
+            "type": "string",
+            "description": "Optionaler Dateifilter, z. B. '*.js' oder '*.py' (Standard: '*')."
+          },
+          "is_regex": {
+            "type": "boolean",
+            "description": "True, wenn 'query' ein regulärer Ausdruck ist (Standard: false)."
+          },
+          "case_sensitive": {
+            "type": "boolean",
+            "description": "Groß-/Kleinschreibung beachten (Standard: false)."
+          },
+          "max_results": {
+            "type": "number",
+            "description": "Maximale Anzahl Trefferzeilen (Standard: 50, max. 200)."
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    }
+  },
+  "script": "import fnmatch\nimport json\nimport re\nimport os\nfrom pathlib import Path\n\ndef resolve_safe_path(raw_path, default=\".\"):\n    p = str(raw_path or \"\").strip() or default\n    target = Path(p).expanduser()\n    if not target.is_absolute():\n        target = Path.cwd() / target\n    resolved = target.resolve()\n    ws_root = os.environ.get(\"CODING_WORKSPACE_ROOT\", \"\").strip()\n    if ws_root:\n        root_resolved = Path(ws_root).expanduser().resolve()\n        try:\n            resolved.relative_to(root_resolved)\n        except ValueError:\n            raise ValueError(f\"Pfad liegt außerhalb von CODING_WORKSPACE_ROOT ({root_resolved}): {resolved}\")\n    return resolved\n\nSKIP_DIRS = {\n    \".git\", \"node_modules\", \"dist\", \"build\", \"__pycache__\",\n    \".venv\", \"venv\", \".next\", \".nuxt\", \".cache\", \"coverage\",\n    \"target\", \"bin\", \"obj\", \".idea\", \".vs\"\n}\nMAX_FILE_BYTES = 2 * 1024 * 1024\n\ndef is_binary_file(file_path):\n    try:\n        with open(file_path, \"rb\") as f:\n            chunk = f.read(4096)\n        return b\"\\x00\" in chunk\n    except OSError:\n        return True\n\ndef main():\n    try:\n        query = str(args.get(\"query\") or \"\")\n        if not query:\n            print(json.dumps({\"error\": \"Parameter 'query' darf nicht leer sein.\"}, ensure_ascii=False))\n            return\n\n        target = resolve_safe_path(args.get(\"path\"), \".\")\n        if not target.exists():\n            print(json.dumps({\"error\": f\"Pfad nicht gefunden: {target}\"}, ensure_ascii=False))\n            return\n\n        file_pattern = str(args.get(\"file_pattern\") or \"*\").strip() or \"*\"\n        is_regex = bool(args.get(\"is_regex\", False))\n        case_sensitive = bool(args.get(\"case_sensitive\", False))\n        max_results = int(args.get(\"max_results\") or 50)\n        max_results = max(1, min(200, max_results))\n\n        flags = 0 if case_sensitive else re.IGNORECASE\n        pattern_str = query if is_regex else re.escape(query)\n        regex = re.compile(pattern_str, flags)\n\n        matches = []\n        truncated = False\n        files_searched = 0\n\n        def search_one(file_path, base_root):\n            nonlocal truncated, files_searched\n            if truncated:\n                return\n            try:\n                if file_path.stat().st_size > MAX_FILE_BYTES:\n                    return\n            except OSError:\n                return\n            if is_binary_file(file_path):\n                return\n\n            files_searched += 1\n            rel = file_path.name if file_path == base_root else file_path.relative_to(base_root).as_posix()\n            try:\n                with open(file_path, \"r\", encoding=\"utf-8\", errors=\"replace\") as f:\n                    for idx, line in enumerate(f, start=1):\n                        if regex.search(line):\n                            matches.append({\n                                \"file\": rel,\n                                \"line\": idx,\n                                \"text\": line.rstrip(\"\\r\\n\")[:400],\n                            })\n                            if len(matches) >= max_results:\n                                truncated = True\n                                return\n            except OSError:\n                return\n\n        if target.is_file():\n            search_one(target, target)\n        else:\n            for dirpath, dirnames, filenames in os.walk(target):\n                dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not d.startswith(\".\"))\n                for fname in sorted(filenames):\n                    if not fnmatch.fnmatch(fname.lower(), file_pattern.lower()):\n                        continue\n                    search_one(Path(dirpath) / fname, target)\n                    if truncated:\n                        break\n                if truncated:\n                    break\n\n        print(json.dumps({\n            \"path\": str(target),\n            \"query\": query,\n            \"files_searched\": files_searched,\n            \"count\": len(matches),\n            \"truncated\": truncated,\n            \"matches\": matches,\n        }, indent=2, ensure_ascii=False))\n    except Exception as exc:\n        print(json.dumps({\"error\": str(exc)}, ensure_ascii=False))\n\nmain()\n"
+}

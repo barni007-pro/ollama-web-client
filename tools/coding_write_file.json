@@ -1,0 +1,46 @@
+{
+  "id": "coding_write_file_v1",
+  "version": 1,
+  "enabled": false,
+  "requireConfirmation": true,
+  "runtime": "python",
+  "timeoutMs": 15000,
+  "systemHint": "Nutze coding_write_file, um neue Dateien zu erstellen oder kleine Dateien komplett neu zu schreiben. Für gezielte Änderungen in bestehenden Dateien bevorzuge coding_edit_file.",
+  "schema": {
+    "type": "function",
+    "function": {
+      "name": "coding_write_file",
+      "description": "Erstellt eine Datei, überschreibt sie oder hängt Text an (legt fehlende Ordner auf Wunsch an).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Zielpfad der Datei."
+          },
+          "content": {
+            "type": "string",
+            "description": "Der zu schreibende Dateiinhalt."
+          },
+          "overwrite": {
+            "type": "boolean",
+            "description": "Bestehende Datei überschreiben (Standard: true)."
+          },
+          "append": {
+            "type": "boolean",
+            "description": "Inhalt an das Dateiende anhängen statt überschreiben (Standard: false)."
+          },
+          "create_dirs": {
+            "type": "boolean",
+            "description": "Fehlende Elternverzeichnisse automatisch erstellen (Standard: true)."
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ]
+      }
+    }
+  },
+  "script": "import json\nimport os\nfrom pathlib import Path\n\ndef resolve_safe_path(raw_path, default=\".\"):\n    p = str(raw_path or \"\").strip() or default\n    target = Path(p).expanduser()\n    if not target.is_absolute():\n        target = Path.cwd() / target\n    resolved = target.resolve()\n    ws_root = os.environ.get(\"CODING_WORKSPACE_ROOT\", \"\").strip()\n    if ws_root:\n        root_resolved = Path(ws_root).expanduser().resolve()\n        try:\n            resolved.relative_to(root_resolved)\n        except ValueError:\n            raise ValueError(f\"Pfad liegt außerhalb von CODING_WORKSPACE_ROOT ({root_resolved}): {resolved}\")\n    return resolved\n\ndef main():\n    try:\n        raw_path = str(args.get(\"path\") or \"\").strip()\n        if not raw_path:\n            print(json.dumps({\"error\": \"Parameter 'path' darf nicht leer sein.\"}, ensure_ascii=False))\n            return\n\n        content = args.get(\"content\")\n        if content is None:\n            print(json.dumps({\"error\": \"Parameter 'content' fehlt.\"}, ensure_ascii=False))\n            return\n        content = str(content)\n\n        overwrite = args.get(\"overwrite\", True)\n        if overwrite is None:\n            overwrite = True\n        append = bool(args.get(\"append\", False))\n        create_dirs = args.get(\"create_dirs\", True)\n        if create_dirs is None:\n            create_dirs = True\n\n        target = resolve_safe_path(raw_path)\n        if target.exists() and target.is_dir():\n            print(json.dumps({\"error\": f\"Zielpfad ist ein Verzeichnis: {target}\"}, ensure_ascii=False))\n            return\n        if target.exists() and not overwrite and not append:\n            print(json.dumps({\"error\": f\"Datei existiert bereits und overwrite=false: {target}\"}, ensure_ascii=False))\n            return\n\n        if create_dirs:\n            target.parent.mkdir(parents=True, exist_ok=True)\n        elif not target.parent.exists():\n            print(json.dumps({\"error\": f\"Elternverzeichnis existiert nicht: {target.parent}\"}, ensure_ascii=False))\n            return\n\n        mode = \"a\" if append else \"w\"\n        with open(target, mode, encoding=\"utf-8\", newline=\"\\n\") as f:\n            f.write(content)\n\n        print(json.dumps({\n            \"ok\": True,\n            \"path\": str(target),\n            \"mode\": \"append\" if append else \"write\",\n            \"bytes_written\": len(content.encode(\"utf-8\")),\n            \"lines\": content.count(\"\\n\") + (1 if content else 0),\n        }, indent=2, ensure_ascii=False))\n    except Exception as exc:\n        print(json.dumps({\"error\": str(exc)}, ensure_ascii=False))\n\nmain()\n"
+}

@@ -6,6 +6,7 @@ import {
   upsertTool,
   deleteTool,
   toggleToolEnabled,
+  setToolsEnabledByPredicate,
   resetDefaultTools,
   generateToolId,
   serializeToolForExport,
@@ -78,6 +79,8 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
   const exportAllBtn = $('tools-export-all-btn');
   const resetBtn = $('tools-reset-btn');
   const closeBtn = $('tools-close-btn');
+  const toggleCodingBtn = $('tools-toggle-coding-btn');
+  const toggleAllBtn = $('tools-toggle-all-btn');
 
   const editorForm = $('tool-editor-form');
   const editorTitle = $('tool-editor-title');
@@ -88,6 +91,7 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
   const nameInput = $('tool-name');
   const runtimeSelect = $('tool-runtime');
   const timeoutInput = $('tool-timeout');
+  const requireConfirmationInput = $('tool-require-confirmation');
   const descInput = $('tool-description');
   const systemHintInput = $('tool-system-hint');
   const paramsListEl = $('tool-params-list');
@@ -177,8 +181,42 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
     editorErrorEl.hidden = false;
   }
 
+  function isCodingTool(tool) {
+    return String(tool?.schema?.function?.name || '').startsWith('coding_');
+  }
+
+  function updateBulkButtons(tools = loadTools()) {
+    if (toggleCodingBtn) {
+      const codingTools = tools.filter(isCodingTool);
+      const codingEnabled = codingTools.filter((item) => item.enabled).length;
+      if (codingTools.length === 0) {
+        toggleCodingBtn.disabled = true;
+        toggleCodingBtn.textContent = t('tools.bulkCodingNone');
+      } else {
+        toggleCodingBtn.disabled = false;
+        const allCodingOn = codingEnabled === codingTools.length;
+        toggleCodingBtn.textContent = t(
+          allCodingOn ? 'tools.bulkCodingDisable' : 'tools.bulkCodingEnable',
+          { enabled: codingEnabled, total: codingTools.length },
+        );
+      }
+    }
+
+    if (toggleAllBtn) {
+      const total = tools.length;
+      const enabledCount = tools.filter((item) => item.enabled).length;
+      toggleAllBtn.disabled = total === 0;
+      const allOn = total > 0 && enabledCount === total;
+      toggleAllBtn.textContent = t(
+        allOn ? 'tools.bulkAllDisable' : 'tools.bulkAllEnable',
+        { enabled: enabledCount, total },
+      );
+    }
+  }
+
   function renderToolsList() {
     const tools = loadTools();
+    updateBulkButtons(tools);
     listEl.innerHTML = '';
 
     if (tools.length === 0) {
@@ -207,8 +245,9 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
       checkbox.type = 'checkbox';
       checkbox.checked = tool.enabled;
       checkbox.addEventListener('change', () => {
-        toggleToolEnabled(tool.id, checkbox.checked);
+        const updated = toggleToolEnabled(tool.id, checkbox.checked);
         card.classList.toggle('tool-card-disabled', !checkbox.checked);
+        updateBulkButtons(updated);
         notifyChanged();
       });
 
@@ -267,9 +306,12 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
 
       const isPy = tool.runtime === 'python';
       const runtimeBadge = `<span class="tool-runtime-badge${isPy ? ' tool-runtime-badge-python' : ''}">${escapeHtml(t(isPy ? 'tools.runtimeBadgePy' : 'tools.runtimeBadgeJs'))}</span>`;
+      const confirmBadge = tool.requireConfirmation
+        ? `<span>·</span><span class="tool-confirm-badge" title="${escapeHtml(t('tools.confirmBadgeTitle'))}">🛡️ ${escapeHtml(t('tools.confirmBadge'))}</span>`
+        : '';
       const meta = document.createElement('div');
       meta.className = 'tool-card-meta';
-      meta.innerHTML = `${runtimeBadge}<span>·</span><span>${escapeHtml(t('tools.paramsCount', { count: paramCount }))}</span><span>·</span><span>${escapeHtml(t('tools.timeoutLabel', { ms: tool.timeoutMs }))}</span>`;
+      meta.innerHTML = `${runtimeBadge}${confirmBadge}<span>·</span><span>${escapeHtml(t('tools.paramsCount', { count: paramCount }))}</span><span>·</span><span>${escapeHtml(t('tools.timeoutLabel', { ms: tool.timeoutMs }))}</span>`;
       card.appendChild(meta);
 
       listEl.appendChild(card);
@@ -497,6 +539,7 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
       nameInput.value = fn.name || '';
       if (runtimeSelect) runtimeSelect.value = tool.runtime === 'python' ? 'python' : 'javascript';
       timeoutInput.value = String(tool.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+      if (requireConfirmationInput) requireConfirmationInput.checked = Boolean(tool.requireConfirmation);
       descInput.value = fn.description || '';
       systemHintInput.value = tool.systemHint || '';
       scriptInput.value = tool.script || '';
@@ -528,6 +571,7 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
       nameInput.value = '';
       if (runtimeSelect) runtimeSelect.value = 'javascript';
       timeoutInput.value = String(DEFAULT_TIMEOUT_MS);
+      if (requireConfirmationInput) requireConfirmationInput.checked = false;
       descInput.value = '';
       systemHintInput.value = '';
       scriptInput.value = DEFAULT_JS_TEMPLATE;
@@ -591,6 +635,7 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
       id: editingToolId || generateToolId(),
       version: editingToolVersion,
       enabled: editingToolEnabled,
+      requireConfirmation: Boolean(requireConfirmationInput?.checked),
       runtime: getSelectedRuntime(),
       timeoutMs,
       systemHint,
@@ -731,8 +776,32 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
     showToast(t('tools.toastReset'), 'success');
   }
 
+  function handleToggleCodingTools() {
+    const codingTools = loadTools().filter(isCodingTool);
+    if (codingTools.length === 0) return;
+    const allCodingOn = codingTools.every((item) => item.enabled);
+    const nextState = !allCodingOn;
+    setToolsEnabledByPredicate(isCodingTool, nextState);
+    renderToolsList();
+    notifyChanged();
+    showToast(t(nextState ? 'tools.toastCodingEnabled' : 'tools.toastCodingDisabled'), 'info');
+  }
+
+  function handleToggleAllTools() {
+    const tools = loadTools();
+    if (tools.length === 0) return;
+    const allOn = tools.every((item) => item.enabled);
+    const nextState = !allOn;
+    setToolsEnabledByPredicate(() => true, nextState);
+    renderToolsList();
+    notifyChanged();
+    showToast(t(nextState ? 'tools.toastAllEnabled' : 'tools.toastAllDisabled'), 'info');
+  }
+
   // ---------- Event-Listener ----------
   newBtn.addEventListener('click', () => openEditor(null));
+  toggleCodingBtn?.addEventListener('click', handleToggleCodingTools);
+  toggleAllBtn?.addEventListener('click', handleToggleAllTools);
   importBtn.addEventListener('click', () => importInput.click());
   importInput.addEventListener('change', async () => {
     const file = importInput.files?.[0];

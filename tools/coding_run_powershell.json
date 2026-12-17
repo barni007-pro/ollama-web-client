@@ -1,0 +1,41 @@
+{
+  "id": "coding_run_powershell_v1",
+  "version": 1,
+  "enabled": false,
+  "requireConfirmation": true,
+  "runtime": "python",
+  "timeoutMs": 120000,
+  "systemHint": "Nutze coding_run_powershell, um Tests, Builds, Linter, Git-Befehle oder PowerShell-Kommandos lokal auszuführen. Vermeide interaktive oder endlos laufende Befehle (z. B. Dev-Server).",
+  "schema": {
+    "type": "function",
+    "function": {
+      "name": "coding_run_powershell",
+      "description": "Führt ein PowerShell-Kommando lokal aus und liefert Exit-Code, stdout und stderr als JSON zurück.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "Das auszuführende PowerShell-Kommando."
+          },
+          "cwd": {
+            "type": "string",
+            "description": "Arbeitsverzeichnis für das Kommando (Standard: aktuelles Verzeichnis '.')."
+          },
+          "timeout_sec": {
+            "type": "number",
+            "description": "Timeout in Sekunden (Standard: 30, max. 110)."
+          },
+          "max_output_chars": {
+            "type": "number",
+            "description": "Maximale Zeichenanzahl pro Stream (stdout/stderr, Standard: 12000, max. 50000)."
+          }
+        },
+        "required": [
+          "command"
+        ]
+      }
+    }
+  },
+  "script": "import json\nimport shutil\nimport subprocess\nimport os\nfrom pathlib import Path\n\ndef resolve_safe_path(raw_path, default=\".\"):\n    p = str(raw_path or \"\").strip() or default\n    target = Path(p).expanduser()\n    if not target.is_absolute():\n        target = Path.cwd() / target\n    resolved = target.resolve()\n    ws_root = os.environ.get(\"CODING_WORKSPACE_ROOT\", \"\").strip()\n    if ws_root:\n        root_resolved = Path(ws_root).expanduser().resolve()\n        try:\n            resolved.relative_to(root_resolved)\n        except ValueError:\n            raise ValueError(f\"Pfad liegt außerhalb von CODING_WORKSPACE_ROOT ({root_resolved}): {resolved}\")\n    return resolved\n\ndef truncate_text(text, limit):\n    if len(text) <= limit:\n        return text, False\n    head = limit // 2\n    tail = limit - head\n    return text[:head] + f\"\\n... [{len(text) - limit} Zeichen gekürzt] ...\\n\" + text[-tail:], True\n\ndef main():\n    try:\n        command = str(args.get(\"command\") or \"\").strip()\n        if not command:\n            print(json.dumps({\"error\": \"Parameter 'command' darf nicht leer sein.\"}, ensure_ascii=False))\n            return\n\n        cwd = resolve_safe_path(args.get(\"cwd\"), \".\")\n        if not cwd.exists() or not cwd.is_dir():\n            print(json.dumps({\"error\": f\"Arbeitsverzeichnis nicht gefunden: {cwd}\"}, ensure_ascii=False))\n            return\n\n        timeout_sec = int(args.get(\"timeout_sec\") or 30)\n        timeout_sec = max(1, min(110, timeout_sec))\n        max_chars = int(args.get(\"max_output_chars\") or 12000)\n        max_chars = max(500, min(50000, max_chars))\n\n        shell_exe = shutil.which(\"powershell.exe\") or shutil.which(\"pwsh\") or shutil.which(\"powershell\")\n        if not shell_exe:\n            print(json.dumps({\"error\": \"Weder powershell.exe noch pwsh wurde im PATH gefunden.\"}, ensure_ascii=False))\n            return\n\n        utf8_prefix = \"[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8; \"\n        full_cmd = utf8_prefix + command\n\n        cmd_args = [shell_exe, \"-NoProfile\", \"-NonInteractive\"]\n        if os.name == \"nt\":\n            cmd_args += [\"-ExecutionPolicy\", \"Bypass\"]\n        cmd_args += [\"-Command\", full_cmd]\n\n        timed_out = False\n        try:\n            proc = subprocess.run(\n                cmd_args,\n                cwd=str(cwd),\n                capture_output=True,\n                text=True,\n                encoding=\"utf-8\",\n                errors=\"replace\",\n                timeout=timeout_sec,\n            )\n            exit_code = proc.returncode\n            stdout_raw = proc.stdout or \"\"\n            stderr_raw = proc.stderr or \"\"\n        except subprocess.TimeoutExpired as te:\n            timed_out = True\n            exit_code = -1\n            stdout_raw = te.stdout.decode(\"utf-8\", errors=\"replace\") if isinstance(te.stdout, bytes) else (te.stdout or \"\")\n            stderr_raw = te.stderr.decode(\"utf-8\", errors=\"replace\") if isinstance(te.stderr, bytes) else (te.stderr or \"\")\n\n        stdout, stdout_trunc = truncate_text(stdout_raw, max_chars)\n        stderr, stderr_trunc = truncate_text(stderr_raw, max_chars)\n\n        print(json.dumps({\n            \"ok\": (not timed_out) and (exit_code == 0),\n            \"exit_code\": exit_code,\n            \"cwd\": str(cwd),\n            \"timed_out\": timed_out,\n            \"stdout\": stdout,\n            \"stderr\": stderr,\n            \"stdout_truncated\": stdout_trunc,\n            \"stderr_truncated\": stderr_trunc,\n        }, indent=2, ensure_ascii=False))\n    except Exception as exc:\n        print(json.dumps({\"error\": str(exc)}, ensure_ascii=False))\n\nmain()\n"
+}

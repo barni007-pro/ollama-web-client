@@ -37,13 +37,18 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
 - **Drag & Drop & Clipboard Paste**: Drop files directly onto the chat area or paste images straight from your clipboard (`Ctrl+V`).
 - **Built-in Screenshot & Crop Tool**: Capture a screen, window, or tab directly from the browser (`getDisplayMedia`) and interactively crop a region—or attach the full capture—before sending.
 
-### 🛠️ Client-Side Tool Calling & Tool Manager
+### 🛠️ Client-Side Tool Calling, Coding Assistant & Tool Manager
 - **Visual Tool Manager & Editor**: Create, edit, toggle, import, export (JSON), or reset tools directly in the browser.
   - Visual **Parameter Builder** (`string`, `number`, `boolean`, required flags).
+  - **Execution Confirmation (`requireConfirmation`)**: Optional per-tool safety flag (shown as a `🛡️ Confirm` badge in the tool list). Before running in chat, an interactive confirmation dialog displays the tool name, runtime, active workspace, highlighted command, and JSON parameters so you can **Run** or **Deny**.
+  - **Bulk Toggle Controls**: One-click buttons in the Tool Manager to enable/disable all `coding_*` tools together or toggle all tools at once.
   - Optional **System Prompt Hint** automatically appended when a tool is active.
   - Syntax-highlighted code editor with configurable execution timeout (`100 ms` – `120,000 ms`).
   - Built-in **Sandbox Tester** to test tools with custom JSON arguments before using them in chat.
   - Configurable maximum tool-calling iterations per message (default: `20`).
+- **Sidebar Workspace Selector**:
+  - Configure your local project directory directly in the **Tools** section of the sidebar—by typing a path or using the native OS **Folder Picker Dialog (`📁`)** via `/api/tools/pick-folder` (Windows, macOS, Linux).
+  - Automatically passed as both working directory (`cwd`) and `CODING_WORKSPACE_ROOT` sandbox boundary to local Python tools (blocking path traversal outside the workspace) and appended to the system prompt whenever `coding_*` tools are active.
 - **Dual Execution Runtimes**:
   - **JavaScript (Web Worker Sandbox)**: Runs isolated in a browser Web Worker (`importScripts` disabled) with `async/await` and `fetch()` support and enforced timeouts.
   - **Python (Local Runner)**: Executes Python tools locally via `/api/tools/python` (receives parameters in `args` and `sys.argv[1]`, returns `stdout`). Even when the UI is served from Docker/NAS, it automatically falls back to a local client runner at `http://127.0.0.1:4173/api/tools/python`.
@@ -54,7 +59,16 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
   - `read_webpage` – Fetches and converts web pages into clean Markdown/text (via Jina Reader, optional custom proxy, or direct fetch).
   - `wikipedia` – Searches and retrieves Wikipedia articles in multiple languages.
   - `graphhopper` – Route planning, multi-stop route optimization (VRP), and geocoding via GraphHopper (with optional OSM Nominatim fallback).
-  - Additional tool templates are available in the [`tools/`](tools/) directory (e.g., `web_search.json` for Tavily / SearXNG / Tagesschau).
+  - **Coding Assistant Tools (`coding_*`, local Python runtime, disabled by default and toggleable with one click)**:
+    - `coding_list_dir` – Reads a project's directory tree (automatically skipping `node_modules`, `.git`, `dist`, etc.).
+    - `coding_find_files` – Recursively searches for files by glob/name pattern.
+    - `coding_grep_search` – Full-text and regex search across project files with file filters and line numbers.
+    - `coding_read_file` – Reads text files with line numbers (full file or targeted `start_line`/`end_line` slices).
+    - `coding_write_file` *(confirmation enabled)* – Creates, overwrites, or appends to files (auto-creating parent directories).
+    - `coding_edit_file` *(confirmation enabled)* – Targeted search-and-replace editing preserving line endings with unified diff output.
+    - `coding_delete_path` *(confirmation enabled)* – Deletes files or folders with guards against root/home/CWD deletion.
+    - `coding_run_powershell` *(confirmation enabled)* – Runs PowerShell commands in the workspace with UTF-8 output, timeout, exit code, and output truncation.
+  - Additional tool templates are available in the [`tools/`](tools/) directory (e.g., `web_search.json` for Tavily / SearXNG / Tagesschau, plus the combined `coding_tools_bundle.json`).
 
 ### 💾 Save, Load & Export
 - **Save & Load Chat (JSON)**: Save complete chat histories (messages, attachments, and model metadata) as JSON and reload them later to resume conversations without overwriting your active settings profile.
@@ -97,7 +111,7 @@ npm install
 npm run dev
 ```
 The app will be available at `http://localhost:5173`.
-The Vite dev server automatically proxies `/ollama/*` to `http://127.0.0.1:11434` and exposes `/ollama-proxy` and `/api/tools/python`.
+The Vite dev server automatically proxies `/ollama/*` to `http://127.0.0.1:11434` and exposes `/ollama-proxy`, `/api/tools/python`, and `/api/tools/pick-folder`.
 
 #### 2B. Build and Run with the Lightweight Local Node Server
 ```bash
@@ -215,7 +229,7 @@ docker compose up -d --build
 ├── index.html                   # Main HTML layout & dialogs
 ├── server.mjs                   # Zero-dependency local production server + proxies
 ├── ollamaProxy.mjs              # Dynamic CORS & corporate HTTP(S) proxy for remote Ollama
-├── pythonRunner.mjs             # Local Python tool execution endpoint (/api/tools/python)
+├── pythonRunner.mjs             # Local Python tool execution (/api/tools/python) & folder picker (/api/tools/pick-folder)
 ├── vite.config.js               # Vite build config, dev proxy & pdfjs asset plugin
 ├── Dockerfile                   # Multi-stage Docker build (Node 20 -> Nginx Alpine)
 ├── nginx.conf                   # Nginx SPA & caching configuration

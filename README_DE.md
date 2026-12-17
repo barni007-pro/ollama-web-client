@@ -37,13 +37,18 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
 - **Drag & Drop & Zwischenablage**: Ziehe Dateien direkt in den Chat-Bereich oder füge Bilder direkt aus der Zwischenablage ein (`Strg+V`).
 - **Integriertes Screenshot- & Zuschneide-Tool**: Erfasse Bildschirm, Fenster oder Tab direkt im Browser (`getDisplayMedia`) und schneide den gewünschten Bereich interaktiv zu – oder übernehme das gesamte Bild.
 
-### 🛠️ Clientseitiges Tool-Calling & Tool-Manager
+### 🛠️ Clientseitiges Tool-Calling, Coding-Assistent & Tool-Manager
 - **Visueller Tool-Manager & Editor**: Erstelle, bearbeite, aktiviere/deaktiviere, importiere, exportiere (JSON) oder setze Tools direkt im Browser zurück.
   - Visueller **Parameter-Builder** (`string`, `number`, `boolean`, Pflichtfeld-Flag).
+  - **Bestätigung vor Ausführung (`requireConfirmation`)**: Optionales Sicherheits-Flag pro Tool (mit `🛡️ Bestätigung`-Badge in der Tool-Liste). Vor der Ausführung im Chat öffnet sich ein Bestätigungs-Dialog mit Tool-Name, Laufzeit, aktivem Workspace, hervorgehobenem Kommando und allen Parametern zum **Ausführen** oder **Ablehnen**.
+  - **Sammel-Umschalter im Tool-Manager**: Ein-Klick-Buttons zum gemeinsamen Aktivieren/Deaktivieren aller `coding_*`-Tools sowie aller Tools insgesamt.
   - Optionaler **System-Prompt-Hinweis**, der bei aktivem Tool automatisch angehängt wird.
   - Code-Editor mit Syntax-Highlighting und konfigurierbarem Ausführungs-Timeout (`100 ms` – `120.000 ms`).
   - Integrierter **Sandbox-Tester**, um Tools vor dem Einsatz im Chat mit eigenen JSON-Argumenten zu testen.
   - Konfigurierbare maximale Anzahl von Tool-Calling-Durchläufen pro Nachricht (Standard: `20`).
+- **Workspace-Auswahl in der Seitenleiste**:
+  - Lege direkt in der Seitenleiste im Bereich **Tools** dein lokales Projektverzeichnis fest – per Texteingabe oder über den nativen **Ordner-Auswahldialog (`📁`)** via `/api/tools/pick-folder` (Windows, macOS, Linux).
+  - Der gewählte Workspace wird automatisch als Arbeitsverzeichnis (`cwd`) und `CODING_WORKSPACE_ROOT`-Schutzgrenze an lokale Python-Tools übergeben (Zugriffe außerhalb des Ordners werden blockiert) und bei aktiven `coding_*`-Tools automatisch im System-Prompt ergänzt.
 - **Zwei Ausführungs-Laufzeiten**:
   - **JavaScript (Web-Worker-Sandbox)**: Läuft isoliert im Browser-Web-Worker (ohne `importScripts`) mit `async/await`-, `fetch()`-Unterstützung und erzwungenen Timeouts.
   - **Python (Lokaler Runner)**: Führt Python-Tools lokal über `/api/tools/python` aus (Parameter in `args` und `sys.argv[1]`, Rückgabe über `stdout`). Auch wenn die Oberfläche über Docker/NAS ausgeliefert wird, fällt der Client automatisch auf einen lokalen Runner unter `http://127.0.0.1:4173/api/tools/python` zurück.
@@ -54,7 +59,16 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
   - `read_webpage` – Lädt Webseiten und wandelt sie in sauberes Markdown/Text um (über Jina Reader, optionalen Proxy oder direkten Fetch).
   - `wikipedia` – Sucht und lädt Wikipedia-Artikel in mehreren Sprachen.
   - `graphhopper` – Routenplanung, Mehrstopp-Routenoptimierung (VRP) und Geocoding über GraphHopper (mit optionalem OSM-Nominatim-Fallback).
-  - Weitere Tool-Vorlagen liegen im Verzeichnis [`tools/`](tools/) (z. B. `web_search.json` für Tavily / SearXNG / Tagesschau).
+  - **Coding-Assistenten-Tools (`coding_*`, lokal via Python, standardmäßig deaktiviert und per Ein-Klick-Button aktivierbar)**:
+    - `coding_list_dir` – Liest den Verzeichnisbaum eines Projekts (blendet `node_modules`, `.git`, `dist` etc. aus).
+    - `coding_find_files` – Sucht rekursiv nach Dateien anhand von Glob-/Namensmustern.
+    - `coding_grep_search` – Volltext- und Regex-Suche über Projektdateien inkl. Dateifilter und Zeilennummern.
+    - `coding_read_file` – Liest Textdateien mit Zeilennummern (vollständig oder per `start_line`/`end_line`).
+    - `coding_write_file` *(Bestätigung aktiv)* – Erstellt, überschreibt oder erweitert Dateien inkl. Ordneranlage.
+    - `coding_edit_file` *(Bestätigung aktiv)* – Gezieltes Search-&-Replace mit Zeilenendungs-Erhalt und Unified-Diff-Ausgabe.
+    - `coding_delete_path` *(Bestätigung aktiv)* – Löscht Dateien oder Ordner mit Schutz gegen Root-/Home-/CWD-Löschung.
+    - `coding_run_powershell` *(Bestätigung aktiv)* – Führt PowerShell-Kommandos im Workspace mit UTF-8-Ausgabe, Timeout, Exit-Code und Output-Begrenzung aus.
+  - Weitere Tool-Vorlagen liegen im Verzeichnis [`tools/`](tools/) (z. B. `web_search.json` für Tavily / SearXNG / Tagesschau sowie das Sammel-Bundle `coding_tools_bundle.json`).
 
 ### 💾 Speichern, Laden & Exportieren
 - **Chat speichern & laden (JSON)**: Speichere vollständige Chat-Verläufe (Nachrichten, Anhänge und Modell-Metadaten) als JSON und lade sie später zum Weiterführen – ohne dein aktives Einstellungs-Profil zu überschreiben.
@@ -97,7 +111,7 @@ npm install
 npm run dev
 ```
 Die App ist anschließend unter `http://localhost:5173` erreichbar.
-Der Vite-Dev-Server leitet `/ollama/*` automatisch an `http://127.0.0.1:11434` weiter und stellt `/ollama-proxy` sowie `/api/tools/python` bereit.
+Der Vite-Dev-Server leitet `/ollama/*` automatisch an `http://127.0.0.1:11434` weiter und stellt `/ollama-proxy`, `/api/tools/python` sowie `/api/tools/pick-folder` bereit.
 
 #### 2B. Bauen und mit dem schlanken lokalen Node-Server starten
 ```bash
@@ -215,7 +229,7 @@ docker compose up -d --build
 ├── index.html                   # Haupt-HTML-Layout & Dialoge
 ├── server.mjs                   # Lokaler Produktions-Server (ohne externe Abhängigkeiten) + Proxies
 ├── ollamaProxy.mjs              # Dynamischer CORS- & Firmen-HTTP(S)-Proxy für entfernte Ollama-Server
-├── pythonRunner.mjs             # Lokaler Endpunkt für Python-Tools (/api/tools/python)
+├── pythonRunner.mjs             # Lokaler Endpunkt für Python-Tools (/api/tools/python) & Ordner-Dialog (/api/tools/pick-folder)
 ├── vite.config.js               # Vite-Build-Konfiguration, Dev-Proxy & pdfjs-Asset-Plugin
 ├── Dockerfile                   # Multi-Stage-Docker-Build (Node 20 -> Nginx Alpine)
 ├── nginx.conf                   # Nginx-SPA- & Caching-Konfiguration

@@ -72,6 +72,14 @@
             <button type="button" id="tools-btn" class="btn btn-small btn-ghost" title="Tools verwalten" data-i18n="sidebar.toolsBtn" data-i18n-title="sidebar.toolsManageTitle">⚙️ Verwalten</button>
           </div>
         </div>
+        <div id="coding-workspace-group" class="coding-workspace-group">
+          <label for="coding-workspace-input" class="coding-workspace-label" data-i18n="sidebar.codingWorkspaceLabel">Workspace (Coding-Tools)</label>
+          <div class="server-row">
+            <input type="text" id="coding-workspace-input" class="coding-workspace-input" placeholder="z. B. C:\Projekte\MeinProjekt" data-i18n-placeholder="sidebar.codingWorkspacePlaceholder" autocomplete="off" spellcheck="false" />
+            <button type="button" id="coding-workspace-browse-btn" class="btn btn-small btn-ghost" title="Ordner auswählen…" data-i18n-title="sidebar.codingWorkspaceBrowseTitle">📁</button>
+            <button type="button" id="coding-workspace-clear-btn" class="btn btn-small btn-ghost" title="Workspace leeren" data-i18n-title="sidebar.codingWorkspaceClearTitle" hidden>✕</button>
+          </div>
+        </div>
       </div>
 
       <div id="thinking-row" class="sidebar-section" hidden>
@@ -110,7 +118,7 @@
           </div>
         </div>
         <div class="sidebar-app-version">
-          <span data-i18n="settings.appVersion">App-Version</span>: <span id="app-version-value">1.4.0</span>
+          <span data-i18n="settings.appVersion">App-Version</span>: <span id="app-version-value">1.5.0</span>
         </div>
       </div>
     </aside>
@@ -425,6 +433,10 @@
           <input type="file" id="tools-import-input" accept=".json,application/json" hidden />
         </div>
       </div>
+      <div id="tools-bulk-bar" class="tools-bulk-bar">
+        <button type="button" id="tools-toggle-coding-btn" class="btn btn-small btn-ghost"></button>
+        <button type="button" id="tools-toggle-all-btn" class="btn btn-small btn-ghost"></button>
+      </div>
       <div id="tools-list" class="tools-list"></div>
     </div>
 
@@ -456,6 +468,14 @@
             <label for="tool-timeout" data-i18n="tools.fieldTimeout">Timeout (ms)</label>
             <input type="number" id="tool-timeout" min="100" max="120000" step="100" value="5000" />
           </div>
+        </div>
+
+        <div class="tool-field tool-field-confirm">
+          <label class="checkbox-row tool-confirm-checkbox-row">
+            <input type="checkbox" id="tool-require-confirmation" />
+            <span data-i18n="tools.fieldRequireConfirmation">Bestätigung vor Ausführung anfordern</span>
+          </label>
+          <small class="hint" data-i18n="tools.fieldRequireConfirmationHint">Zeigt vor der Ausführung im Chat Name und Argumente an, sodass du zustimmen oder ablehnen kannst.</small>
         </div>
 
         <div class="tool-field">
@@ -603,6 +623,34 @@
         <button type="submit" id="proxy-auth-submit-btn" class="btn btn-primary" data-i18n="proxyAuth.submit">Anmelden</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Tool-Bestätigungs-Dialog -->
+  <dialog id="tool-confirm-dialog" class="tool-confirm-dialog">
+    <div class="settings-form">
+      <h2 data-i18n="toolConfirm.title">🛡️ Tool-Ausführung bestätigen</h2>
+      <p id="tool-confirm-desc" class="hint" data-i18n="toolConfirm.desc">Das Modell möchte folgendes Tool ausführen:</p>
+      <div class="tool-confirm-meta">
+        <code id="tool-confirm-name" class="tool-confirm-name"></code>
+        <span id="tool-confirm-runtime" class="tool-runtime-badge"></span>
+      </div>
+      <div id="tool-confirm-workspace-row" class="tool-confirm-workspace" hidden>
+        <span class="tool-confirm-workspace-label" data-i18n="toolConfirm.workspaceLabel">Workspace:</span>
+        <code id="tool-confirm-workspace-value"></code>
+      </div>
+      <div id="tool-confirm-command-wrap" class="tool-confirm-block" hidden>
+        <div class="tool-confirm-block-label" data-i18n="toolConfirm.commandLabel">Kommando</div>
+        <pre id="tool-confirm-command" class="tool-confirm-pre tool-confirm-command-pre"></pre>
+      </div>
+      <div class="tool-confirm-block">
+        <div class="tool-confirm-block-label" data-i18n="toolConfirm.argsLabel">Parameter</div>
+        <pre id="tool-confirm-args" class="tool-confirm-pre"></pre>
+      </div>
+      <div class="settings-actions">
+        <button type="button" id="tool-confirm-deny-btn" class="btn btn-ghost" data-i18n="toolConfirm.deny">Ablehnen</button>
+        <button type="button" id="tool-confirm-approve-btn" class="btn btn-primary" data-i18n="toolConfirm.approve">Ausführen</button>
+      </div>
+    </div>
   </dialog>
 
   <div id="toast-container" class="toast-container" aria-live="polite"></div>

@@ -1,0 +1,335 @@
+{
+  "format": "ollama-web-client-tools",
+  "version": 1,
+  "tools": [
+    {
+      "id": "coding_list_dir_v1",
+      "version": 1,
+      "enabled": false,
+      "requireConfirmation": false,
+      "runtime": "python",
+      "timeoutMs": 30000,
+      "systemHint": "Nutze coding_list_dir, um die Ordner- und Dateistruktur eines Projekts zu erkunden. Typische Build-/Dependency-Ordner (wie node_modules oder .git) werden automatisch ausgeblendet.",
+      "schema": {
+        "type": "function",
+        "function": {
+          "name": "coding_list_dir",
+          "description": "Liest den Verzeichnisbaum eines lokalen Ordners (mit Tiefen- und Eintragsbegrenzung).",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Pfad zum Verzeichnis (Standard: aktuelles Arbeitsverzeichnis '.')."
+              },
+              "max_depth": {
+                "type": "number",
+                "description": "Maximale Rekursionstiefe (Standard: 3, max. 8)."
+              },
+              "include_hidden": {
+                "type": "boolean",
+                "description": "Versteckte Dateien/Ordner (beginnend mit '.') einschließen (Standard: false)."
+              },
+              "max_entries": {
+                "type": "number",
+                "description": "Maximale Anzahl Einträge (Standard: 200, max. 1000)."
+              }
+            },
+            "required": []
+          }
+        }
+      },
+      "script": "import json\nimport sys\nimport os\nfrom pathlib import Path\n\ndef resolve_safe_path(raw_path, default=\".\"):\n    p = str(raw_path or \"\").strip() or default\n    target = Path(p).expanduser()\n    if not target.is_absolute():\n        target = Path.cwd() / target\n    resolved = target.resolve()\n    ws_root = os.environ.get(\"CODING_WORKSPACE_ROOT\", \"\").strip()\n    if ws_root:\n        root_resolved = Path(ws_root).expanduser().resolve()\n        try:\n            resolved.relative_to(root_resolved)\n        except ValueError:\n            raise ValueError(f\"Pfad liegt außerhalb von CODING_WORKSPACE_ROOT ({root_resolved}): {resolved}\")\n    return resolved\n\nSKIP_DIRS = {\n    \".git\", \"node_modules\", \"dist\", \"build\", \"__pycache__\",\n    \".venv\", \"venv\", \".next\", \".nuxt\", \".cache\", \"coverage\",\n    \"target\", \"bin\", \"obj\", \".idea\", \".vs\"\n}\n\ndef main():\n    try:\n        root = resolve_safe_path(args.get(\"path\"), \".\")\n        if not root.exists():\n            print(json.dumps({\"error\": f\"Verzeichnis nicht gefunden: {root}\"}, ensure_ascii=False))\n            return\n        if not root.is_dir():\n            print(json.dumps({\"error\": f\"Pfad ist kein Verzeichnis: {root}\"}, ensure_ascii=False))\n            return\n\n        max_depth = int(args.get(\"max_depth\") or 3)\n        max_depth = max(1, min(8, max_depth))\n        include_hidden = bool(args.get(\"include_hidden\", False))\n        max_entries = int(args.get(\"max_entries\") or 200)\n        max_entries = max(1, min(1000, max_entries))\n\n        lines = []\n        truncated = False\n\n        def walk(current_dir, depth):\n            nonlocal truncated\n            if depth > max_depth or truncated:\n                return\n            try:\n                entries = sorted(\n                    current_dir.iterdir(),\n                    key=lambda p: (not p.is_dir(), p.name.lower())\n                )\n            except PermissionError:\n                lines.append(\"  \" * (depth - 1) + \"[Zugriff verweigert]\")\n                return\n\n            for entry in entries:\n                if len(lines) >= max_entries:\n                    truncated = True\n                    return\n                name = entry.name\n                if not include_hidden and name.startswith(\".\"):\n                    continue\n                if entry.is_dir() and name in SKIP_DIRS:\n                    continue\n\n                indent = \"  \" * (depth - 1)\n                if entry.is_dir():\n                    lines.append(f\"{indent}{name}/\")\n                    if depth < max_depth:\n                        walk(entry, depth + 1)\n                else:\n                    try:\n                        size = entry.stat().st_size\n                    except OSError:\n                        size = -1\n                    size_str = f\" ({size} B)\" if size >= 0 else \"\"\n                    lines.append(f\"{indent}{name}{size_str}\")\n\n        walk(root, 1)\n        print(json.dumps({\n            \"path\": str(root),\n            \"max_depth\": max_depth,\n            \"total_shown\": len(lines),\n            \"truncated\": truncated,\n            \"tree\": \"\\n\".join(lines),\n        }, indent=2, ensure_ascii=False))\n    except Exception as exc:\n        print(json.dumps({\"error\": str(exc)}, ensure_ascii=False))\n\nmain()\n"
+    },
+    {
+      "id": "coding_find_files_v1",
+      "version": 1,
+      "enabled": false,
+      "requireConfirmation": false,
+      "runtime": "python",
+      "timeoutMs": 30000,
+      "systemHint": "Nutze coding_find_files, um Dateien im Projekt anhand ihres Namens oder Glob-Musters (z. B. '*.py', '*service*') schnell zu finden.",
+      "schema": {
+        "type": "function",
+        "function": {
+          "name": "coding_find_files",
+          "description": "Sucht rekursiv nach Dateien anhand eines Glob-/Namensmusters.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "pattern": {
+                "type": "string",
+                "description": "Glob-Muster für Dateiname oder relativen Pfad, z. B. '*.ts', '*test*', 'src/*.js'."
+              },
+              "path": {
+                "type": "string",
+                "description": "Startverzeichnis für die Suche (Standard: '.')."
+              },
+              "max_results": {
+                "type": "number",
+                "description": "Maximale Anzahl Treffer (Standard: 100, max. 500)."
+              }
+            },
+            "required": [
+              "pattern"
+            ]
+          }
+        }
+      },
+      "script": "import fnmatch\nimport json\nimport os\nfrom pathlib import Path\n\ndef resolve_safe_path(raw_path, default=\".\"):\n    p = str(raw_path or \"\").strip() or default\n    target = Path(p).expanduser()\n    if not target.is_absolute():\n        target = Path.cwd() / target\n    resolved = target.resolve()\n    ws_root = os.environ.get(\"CODING_WORKSPACE_ROOT\", \"\").strip()\n    if ws_root:\n        root_resolved = Path(ws_root).expanduser().resolve()\n        try:\n            resolved.relative_to(root_resolved)\n        except ValueError:\n            raise ValueError(f\"Pfad liegt außerhalb von CODING_WORKSPACE_ROOT ({root_resolved}): {resolved}\")\n    return resolved\n\nSKIP_DIRS = {\n    \".git\", \"node_modules\", \"dist\", \"build\", \"__pycache__\",\n    \".venv\", \"venv\", \".next\", \".nuxt\", \".cache\", \"coverage\",\n    \"target\", \"bin\", \"obj\", \".idea\", \".vs\"\n}\n\ndef main():\n    try:\n        pattern = str(args.get(\"pattern\") or \"\").strip()\n        if not pattern:\n            print(json.dumps({\"error\": \"Parameter 'pattern' darf nicht leer sein.\"}, ensure_ascii=False))\n            return\n\n        root = resolve_safe_path(args.get(\"path\"), \".\")\n        if not root.exists() or not root.is_dir():\n            print(json.dumps({\"error\": f\"Verzeichnis nicht gefunden: {root}\"}, ensure_ascii=False))\n            return\n\n        max_results = int(args.get(\"max_results\") or 100)\n        max_results = max(1, min(500, max_results))\n        pat_lower = pattern.replace(\"\\\\\", \"/\").lower()\n\n        matches = []\n        truncated = False\n\n        for dirpath, dirnames, filenames in os.walk(root):\n            dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not d.startswith(\".\"))\n            for fname in sorted(filenames):\n                full_path = Path(dirpath) / fname\n                rel_posix = full_path.relative_to(root).as_posix()\n                if (\n                    fnmatch.fnmatch(fname.lower(), pat_lower)\n                    or fnmatch.fnmatch(rel_posix.lower(), pat_lower)\n                ):\n                    matches.append(rel_posix)\n                    if len(matches) >= max_results:\n                        truncated = True\n                        break\n            if truncated:\n                break\n\n        print(json.dumps({\n            \"path\": str(root),\n            \"pattern\": pattern,\n            \"count\": len(matches),\n            \"truncated\": truncated,\n            \"files\": matches,\n        }, indent=2, ensure_ascii=False))\n    except Exception as exc:\n        print(json.dumps({\"error\": str(exc)}, ensure_ascii=False))\n\nmain()\n"
+    },
+    {
+      "id": "coding_grep_search_v1",
+      "version": 1,
+      "enabled": false,
+      "requireConfirmation": false,
+      "runtime": "python",
+      "timeoutMs": 30000,
+      "systemHint": "Nutze coding_grep_search, um gezielt nach Funktionen, Symbolen, Fehlermeldungen oder Textstellen in Dateien zu suchen, statt viele Dateien blind zu lesen.",
+      "schema": {
+        "type": "function",
+        "function": {
+          "name": "coding_grep_search",
+          "description": "Durchsucht Dateien nach Text oder regulären Ausdrücken und liefert Datei, Zeilennummer und Zeile zurück.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string",
+                "description": "Suchbegriff oder regulärer Ausdruck."
+              },
+              "path": {
+                "type": "string",
+                "description": "Datei oder Verzeichnis zum Durchsuchen (Standard: '.')."
+              },
+              "file_pattern": {
+                "type": "string",
+                "description": "Optionaler Dateifilter, z. B. '*.js' oder '*.py' (Standard: '*')."
+              },
+              "is_regex": {
+                "type": "boolean",
+                "description": "True, wenn 'query' ein regulärer Ausdruck ist (Standard: false)."
+              },
+              "case_sensitive": {
+                "type": "boolean",
+                "description": "Groß-/Kleinschreibung beachten (Standard: false)."
+              },
+              "max_results": {
+                "type": "number",
+                "description": "Maximale Anzahl Trefferzeilen (Standard: 50, max. 200)."
+              }
+            },
+            "required": [
+              "query"
+            ]
+          }
+        }
+      },
+      "script": "import fnmatch\nimport json\nimport re\nimport os\nfrom pathlib import Path\n\ndef resolve_safe_path(raw_path, default=\".\"):\n    p = str(raw_path or \"\").strip() or default\n    target = Path(p).expanduser()\n    if not target.is_absolute():\n        target = Path.cwd() / target\n    resolved = target.resolve()\n    ws_root = os.environ.get(\"CODING_WORKSPACE_ROOT\", \"\").strip()\n    if ws_root:\n        root_resolved = Path(ws_root).expanduser().resolve()\n        try:\n            resolved.relative_to(root_resolved)\n        except ValueError:\n            raise ValueError(f\"Pfad liegt außerhalb von CODING_WORKSPACE_ROOT ({root_resolved}): {resolved}\")\n    return resolved\n\nSKIP_DIRS = {\n    \".git\", \"node_modules\", \"dist\", \"build\", \"__pycache__\",\n    \".venv\", \"venv\", \".next\", \".nuxt\", \".cache\", \"coverage\",\n    \"target\", \"bin\", \"obj\", \".idea\", \".vs\"\n}\nMAX_FILE_BYTES = 2 * 1024 * 1024\n\ndef is_binary_file(file_path):\n    try:\n        with open(file_path, \"rb\") as f:\n            chunk = f.read(4096)\n        return b\"\\x00\" in chunk\n    except OSError:\n        return True\n\ndef main():\n    try:\n        query = str(args.get(\"query\") or \"\")\n        if not query:\n            print(json.dumps({\"error\": \"Parameter 'query' darf nicht leer sein.\"}, ensure_ascii=False))\n            return\n\n        target = resolve_safe_path(args.get(\"path\"), \".\")\n        if not target.exists():\n            print(json.dumps({\"error\": f\"Pfad nicht gefunden: {target}\"}, ensure_ascii=False))\n            return\n\n        file_pattern = str(args.get(\"file_pattern\") or \"*\").strip() or \"*\"\n        is_regex = bool(args.get(\"is_regex\", False))\n        case_sensitive = bool(args.get(\"case_sensitive\", False))\n        max_results = int(args.get(\"max_results\") or 50)\n        max_results = max(1, min(200, max_results))\n\n        flags = 0 if case_sensitive else re.IGNORECASE\n        pattern_str = query if is_regex else re.escape(query)\n        regex = re.compile(pattern_str, flags)\n\n        matches = []\n        truncated = False\n        files_searched = 0\n\n        def search_one(file_path, base_root):\n            nonlocal truncated, files_searched\n            if truncated:\n                return\n            try:\n                if file_path.stat().st_size > MAX_FILE_BYTES:\n                    return\n            except OSError:\n                return\n            if is_binary_file(file_path):\n                return\n\n            files_searched += 1\n            rel = file_path.name if file_path == base_root else file_path.relative_to(base_root).as_posix()\n            try:\n                with open(file_path, \"r\", encoding=\"utf-8\", errors=\"replace\") as f:\n                    for idx, line in enumerate(f, start=1):\n                        if regex.search(line):\n                            matches.append({\n                                \"file\": rel,\n                                \"line\": idx,\n                                \"text\": line.rstrip(\"\\r\\n\")[:400],\n                            })\n                            if len(matches) >= max_results:\n                                truncated = True\n                                return\n            except OSError:\n                return\n\n        if target.is_file():\n            search_one(target, target)\n        else:\n            for dirpath, dirnames, filenames in os.walk(target):\n                dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not d.startswith(\".\"))\n                for fname in sorted(filenames):\n                    if not fnmatch.fnmatch(fname.lower(), file_pattern.lower()):\n                        continue\n                    search_one(Path(dirpath) / fname, target)\n                    if truncated:\n                        break\n                if truncated:\n                    break\n\n        print(json.dumps({\n            \"path\": str(target),\n            \"query\": query,\n            \"files_searched\": files_searched,\n            \"count\": len(matches),\n            \"truncated\": truncated,\n            \"matches\": matches,\n        }, indent=2, ensure_ascii=False))\n    except Exception as exc:\n        print(json.dumps({\"error\": str(exc)}, ensure_ascii=False))\n\nmain()\n"
+    },
+    {
+      "id": "coding_read_file_v1",
+      "version": 1,
+      "enabled": false,
+      "requireConfirmation": false,
+      "runtime": "python",
+      "timeoutMs": 15000,
+      "systemHint": "Nutze coding_read_file, um den Inhalt einer Datei (mit Zeilennummern) zu lesen. Bei großen Dateien nutze start_line und end_line, um gezielt Ausschnitte zu laden.",
+      "schema": {
+        "type": "function",
+        "function": {
+          "name": "coding_read_file",
+          "description": "Liest eine lokale Textdatei vollständig oder in einem angegebenen Zeilenbereich mit Zeilennummern.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Pfad zur Datei."
+              },
+              "start_line": {
+                "type": "number",
+                "description": "Startzeile (1-basiert, inklusiv, Standard: 1)."
+              },
+              "end_line": {
+                "type": "number",
+                "description": "Endzeile (1-basiert, inklusiv; 0 oder leer = bis Dateiende/Zeichenlimit)."
+              },
+              "max_chars": {
+                "type": "number",
+                "description": "Maximale Zeichenanzahl in der Antwort (Standard: 20000, max. 100000)."
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        }
+      },
+      "script": "import json\nimport os\nfrom pathlib import Path\n\ndef resolve_safe_path(raw_path, default=\".\"):\n    p = str(raw_path or \"\").strip() or default\n    target = Path(p).expanduser()\n    if not target.is_absolute():\n        target = Path.cwd() / target\n    resolved = target.resolve()\n    ws_root = os.environ.get(\"CODING_WORKSPACE_ROOT\", \"\").strip()\n    if ws_root:\n        root_resolved = Path(ws_root).expanduser().resolve()\n        try:\n            resolved.relative_to(root_resolved)\n        except ValueError:\n            raise ValueError(f\"Pfad liegt außerhalb von CODING_WORKSPACE_ROOT ({root_resolved}): {resolved}\")\n    return resolved\n\ndef main():\n    try:\n        raw_path = str(args.get(\"path\") or \"\").strip()\n        if not raw_path:\n            print(json.dumps({\"error\": \"Parameter 'path' darf nicht leer sein.\"}, ensure_ascii=False))\n            return\n\n        target = resolve_safe_path(raw_path)\n        if not target.exists():\n            print(json.dumps({\"error\": f\"Datei nicht gefunden: {target}\"}, ensure_ascii=False))\n            return\n        if not target.is_file():\n            print(json.dumps({\"error\": f\"Pfad ist keine Datei: {target}\"}, ensure_ascii=False))\n            return\n\n        with open(target, \"rb\") as fb:\n            head = fb.read(8192)\n            if b\"\\x00\" in head:\n                print(json.dumps({\n                    \"error\": f\"Binärdatei erkannt ({target.stat().st_size} Bytes) – kann nicht als Text gelesen werden.\"\n                }, ensure_ascii=False))\n                return\n\n        start_line = int(args.get(\"start_line\") or 1)\n        start_line = max(1, start_line)\n        end_line = int(args.get(\"end_line\") or 0)\n        max_chars = int(args.get(\"max_chars\") or 20000)\n        max_chars = max(500, min(100000, max_chars))\n\n        with open(target, \"r\", encoding=\"utf-8\", errors=\"replace\") as f:\n            all_lines = f.readlines()\n\n        total_lines = len(all_lines)\n        actual_end = total_lines if end_line <= 0 else min(total_lines, end_line)\n        if start_line > total_lines and total_lines > 0:\n            print(json.dumps({\n                \"path\": str(target),\n                \"total_lines\": total_lines,\n                \"start_line\": start_line,\n                \"end_line\": actual_end,\n                \"truncated\": False,\n                \"content\": \"\",\n                \"note\": \"start_line liegt hinter dem Dateiende.\"\n            }, indent=2, ensure_ascii=False))\n            return\n\n        out_lines = []\n        char_count = 0\n        truncated = False\n        last_included = start_line - 1\n\n        for line_no in range(start_line, actual_end + 1):\n            formatted = f\"{line_no}: {all_lines[line_no - 1].rstrip(chr(13) + chr(10))}\"\n            if char_count + len(formatted) + 1 > max_chars and out_lines:\n                truncated = True\n                break\n            out_lines.append(formatted)\n            char_count += len(formatted) + 1\n            last_included = line_no\n\n        if actual_end < total_lines and end_line <= 0:\n            truncated = True\n\n        print(json.dumps({\n            \"path\": str(target),\n            \"total_lines\": total_lines,\n            \"start_line\": start_line,\n            \"end_line\": last_included,\n            \"truncated\": truncated,\n            \"content\": \"\\n\".join(out_lines),\n        }, indent=2, ensure_ascii=False))\n    except Exception as exc:\n        print(json.dumps({\"error\": str(exc)}, ensure_ascii=False))\n\nmain()\n"
+    },
+    {
+      "id": "coding_write_file_v1",
+      "version": 1,
+      "enabled": false,
+      "requireConfirmation": true,
+      "runtime": "python",
+      "timeoutMs": 15000,
+      "systemHint": "Nutze coding_write_file, um neue Dateien zu erstellen oder kleine Dateien komplett neu zu schreiben. Für gezielte Änderungen in bestehenden Dateien bevorzuge coding_edit_file.",
+      "schema": {
+        "type": "function",
+        "function": {
+          "name": "coding_write_file",
+          "description": "Erstellt eine Datei, überschreibt sie oder hängt Text an (legt fehlende Ordner auf Wunsch an).",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Zielpfad der Datei."
+              },
+              "content": {
+                "type": "string",
+                "description": "Der zu schreibende Dateiinhalt."
+              },
+              "overwrite": {
+                "type": "boolean",
+                "description": "Bestehende Datei überschreiben (Standard: true)."
+              },
+              "append": {
+                "type": "boolean",
+                "description": "Inhalt an das Dateiende anhängen statt überschreiben (Standard: false)."
+              },
+              "create_dirs": {
+                "type": "boolean",
+                "description": "Fehlende Elternverzeichnisse automatisch erstellen (Standard: true)."
+              }
+            },
+            "required": [
+              "path",
+              "content"
+            ]
+          }
+        }
+      },
+      "script": "import json\nimport os\nfrom pathlib import Path\n\ndef resolve_safe_path(raw_path, default=\".\"):\n    p = str(raw_path or \"\").strip() or default\n    target = Path(p).expanduser()\n    if not target.is_absolute():\n        target = Path.cwd() / target\n    resolved = target.resolve()\n    ws_root = os.environ.get(\"CODING_WORKSPACE_ROOT\", \"\").strip()\n    if ws_root:\n        root_resolved = Path(ws_root).expanduser().resolve()\n        try:\n            resolved.relative_to(root_resolved)\n        except ValueError:\n            raise ValueError(f\"Pfad liegt außerhalb von CODING_WORKSPACE_ROOT ({root_resolved}): {resolved}\")\n    return resolved\n\ndef main():\n    try:\n        raw_path = str(args.get(\"path\") or \"\").strip()\n        if not raw_path:\n            print(json.dumps({\"error\": \"Parameter 'path' darf nicht leer sein.\"}, ensure_ascii=False))\n            return\n\n        content = args.get(\"content\")\n        if content is None:\n            print(json.dumps({\"error\": \"Parameter 'content' fehlt.\"}, ensure_ascii=False))\n            return\n        content = str(content)\n\n        overwrite = args.get(\"overwrite\", True)\n        if overwrite is None:\n            overwrite = True\n        append = bool(args.get(\"append\", False))\n        create_dirs = args.get(\"create_dirs\", True)\n        if create_dirs is None:\n            create_dirs = True\n\n        target = resolve_safe_path(raw_path)\n        if target.exists() and target.is_dir():\n            print(json.dumps({\"error\": f\"Zielpfad ist ein Verzeichnis: {target}\"}, ensure_ascii=False))\n            return\n        if target.exists() and not overwrite and not append:\n            print(json.dumps({\"error\": f\"Datei existiert bereits und overwrite=false: {target}\"}, ensure_ascii=False))\n            return\n\n        if create_dirs:\n            target.parent.mkdir(parents=True, exist_ok=True)\n        elif not target.parent.exists():\n            print(json.dumps({\"error\": f\"Elternverzeichnis existiert nicht: {target.parent}\"}, ensure_ascii=False))\n            return\n\n        mode = \"a\" if append else \"w\"\n        with open(target, mode, encoding=\"utf-8\", newline=\"\\n\") as f:\n            f.write(content)\n\n        print(json.dumps({\n            \"ok\": True,\n            \"path\": str(target),\n            \"mode\": \"append\" if append else \"write\",\n            \"bytes_written\": len(content.encode(\"utf-8\")),\n            \"lines\": content.count(\"\\n\") + (1 if content else 0),\n        }, indent=2, ensure_ascii=False))\n    except Exception as exc:\n        print(json.dumps({\"error\": str(exc)}, ensure_ascii=False))\n\nmain()\n"
+    },
+    {
+      "id": "coding_edit_file_v1",
+      "version": 1,
+      "enabled": false,
+      "requireConfirmation": true,
+      "runtime": "python",
+      "timeoutMs": 15000,
+      "systemHint": "Nutze coding_edit_file für gezielte Änderungen in bestehenden Dateien (Search & Replace). Lies die betreffende Stelle vorher mit coding_read_file, damit old_text exakt passt.",
+      "schema": {
+        "type": "function",
+        "function": {
+          "name": "coding_edit_file",
+          "description": "Ersetzt einen exakten Textblock in einer bestehenden Datei und gibt einen Unified-Diff zurück.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Pfad zur Datei."
+              },
+              "old_text": {
+                "type": "string",
+                "description": "Der exakte bestehende Textabschnitt, der ersetzt werden soll."
+              },
+              "new_text": {
+                "type": "string",
+                "description": "Der neue Textabschnitt (leer lassen, um old_text zu löschen)."
+              },
+              "replace_all": {
+                "type": "boolean",
+                "description": "Alle Vorkommen ersetzen (Standard: false – bricht bei mehrfachem Treffer ab)."
+              }
+            },
+            "required": [
+              "path",
+              "old_text",
+              "new_text"
+            ]
+          }
+        }
+      },
+      "script": "import difflib\nimport json\nimport os\nfrom pathlib import Path\n\ndef resolve_safe_path(raw_path, default=\".\"):\n    p = str(raw_path or \"\").strip() or default\n    target = Path(p).expanduser()\n    if not target.is_absolute():\n        target = Path.cwd() / target\n    resolved = target.resolve()\n    ws_root = os.environ.get(\"CODING_WORKSPACE_ROOT\", \"\").strip()\n    if ws_root:\n        root_resolved = Path(ws_root).expanduser().resolve()\n        try:\n            resolved.relative_to(root_resolved)\n        except ValueError:\n            raise ValueError(f\"Pfad liegt außerhalb von CODING_WORKSPACE_ROOT ({root_resolved}): {resolved}\")\n    return resolved\n\ndef main():\n    try:\n        raw_path = str(args.get(\"path\") or \"\").strip()\n        old_text = args.get(\"old_text\")\n        new_text = args.get(\"new_text\")\n        replace_all = bool(args.get(\"replace_all\", False))\n\n        if not raw_path:\n            print(json.dumps({\"error\": \"Parameter 'path' darf nicht leer sein.\"}, ensure_ascii=False))\n            return\n        if old_text is None or str(old_text) == \"\":\n            print(json.dumps({\"error\": \"Parameter 'old_text' darf nicht leer sein.\"}, ensure_ascii=False))\n            return\n        if new_text is None:\n            new_text = \"\"\n\n        target = resolve_safe_path(raw_path)\n        if not target.exists() or not target.is_file():\n            print(json.dumps({\"error\": f\"Datei nicht gefunden: {target}\"}, ensure_ascii=False))\n            return\n\n        raw_bytes = target.read_bytes()\n        if b\"\\x00\" in raw_bytes[:8192]:\n            print(json.dumps({\"error\": \"Binärdatei kann nicht mit coding_edit_file bearbeitet werden.\"}, ensure_ascii=False))\n            return\n\n        original = raw_bytes.decode(\"utf-8\", errors=\"replace\")\n        uses_crlf = \"\\r\\n\" in original\n        norm_orig = original.replace(\"\\r\\n\", \"\\n\")\n        norm_old = str(old_text).replace(\"\\r\\n\", \"\\n\")\n        norm_new = str(new_text).replace(\"\\r\\n\", \"\\n\")\n\n        count = norm_orig.count(norm_old)\n        if count == 0:\n            print(json.dumps({\n                \"error\": \"old_text wurde in der Datei nicht gefunden. Bitte Datei mit coding_read_file prüfen.\"\n            }, ensure_ascii=False))\n            return\n        if count > 1 and not replace_all:\n            print(json.dumps({\n                \"error\": f\"old_text kommt {count}-mal vor. Bitte mehr Kontext angeben oder replace_all=true setzen.\"\n            }, ensure_ascii=False))\n            return\n\n        if replace_all:\n            norm_updated = norm_orig.replace(norm_old, norm_new)\n            replacements = count\n        else:\n            norm_updated = norm_orig.replace(norm_old, norm_new, 1)\n            replacements = 1\n\n        final_text = norm_updated.replace(\"\\n\", \"\\r\\n\") if uses_crlf else norm_updated\n        with open(target, \"w\", encoding=\"utf-8\", newline=\"\") as f:\n            f.write(final_text)\n\n        diff_lines = list(difflib.unified_diff(\n            norm_orig.splitlines(),\n            norm_updated.splitlines(),\n            fromfile=f\"a/{target.name}\",\n            tofile=f\"b/{target.name}\",\n            lineterm=\"\",\n            n=2,\n        ))\n        diff_preview = \"\\n\".join(diff_lines[:120])\n        if len(diff_lines) > 120:\n            diff_preview += \"\\n... (Diff gekürzt)\"\n\n        print(json.dumps({\n            \"ok\": True,\n            \"path\": str(target),\n            \"replacements\": replacements,\n            \"diff\": diff_preview,\n        }, indent=2, ensure_ascii=False))\n    except Exception as exc:\n        print(json.dumps({\"error\": str(exc)}, ensure_ascii=False))\n\nmain()\n"
+    },
+    {
+      "id": "coding_delete_path_v1",
+      "version": 1,
+      "enabled": false,
+      "requireConfirmation": true,
+      "runtime": "python",
+      "timeoutMs": 15000,
+      "systemHint": "Nutze coding_delete_path vorsichtig, um nicht mehr benötigte Dateien oder Ordner zu löschen. Frage bei wichtigen Dateien im Zweifel vorher nach.",
+      "schema": {
+        "type": "function",
+        "function": {
+          "name": "coding_delete_path",
+          "description": "Löscht eine Datei oder ein Verzeichnis (mit Schutz gegen das Löschen von Laufwerks-Roots oder Home-Ordner).",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Pfad der zu löschenden Datei oder des Ordners."
+              },
+              "recursive": {
+                "type": "boolean",
+                "description": "Muss true sein, um nicht-leere Verzeichnisse rekursiv zu löschen (Standard: false)."
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        }
+      },
+      "script": "import json\nimport shutil\nimport os\nfrom pathlib import Path\n\ndef resolve_safe_path(raw_path, default=\".\"):\n    p = str(raw_path or \"\").strip() or default\n    target = Path(p).expanduser()\n    if not target.is_absolute():\n        target = Path.cwd() / target\n    resolved = target.resolve()\n    ws_root = os.environ.get(\"CODING_WORKSPACE_ROOT\", \"\").strip()\n    if ws_root:\n        root_resolved = Path(ws_root).expanduser().resolve()\n        try:\n            resolved.relative_to(root_resolved)\n        except ValueError:\n            raise ValueError(f\"Pfad liegt außerhalb von CODING_WORKSPACE_ROOT ({root_resolved}): {resolved}\")\n    return resolved\n\ndef main():\n    try:\n        raw_path = str(args.get(\"path\") or \"\").strip()\n        if not raw_path:\n            print(json.dumps({\"error\": \"Parameter 'path' darf nicht leer sein.\"}, ensure_ascii=False))\n            return\n\n        recursive = bool(args.get(\"recursive\", False))\n        target = resolve_safe_path(raw_path)\n\n        # Sicherheits-Guard: niemals Root, Home oder aktuelles Arbeitsverzeichnis löschen\n        forbidden = {\n            target.anchor and Path(target.anchor).resolve(),\n            Path.home().resolve(),\n            Path.cwd().resolve(),\n        }\n        if target in forbidden or target.parent == target:\n            print(json.dumps({\"error\": f\"Sicherheits-Block: Pfad darf nicht gelöscht werden: {target}\"}, ensure_ascii=False))\n            return\n\n        if not target.exists() and not target.is_symlink():\n            print(json.dumps({\"error\": f\"Pfad existiert nicht: {target}\"}, ensure_ascii=False))\n            return\n\n        if target.is_file() or target.is_symlink():\n            target.unlink()\n            kind = \"file\"\n        else:\n            has_children = any(target.iterdir())\n            if has_children and not recursive:\n                print(json.dumps({\n                    \"error\": f\"Verzeichnis ist nicht leer. Setze recursive=true zum Löschen: {target}\"\n                }, ensure_ascii=False))\n                return\n            shutil.rmtree(target)\n            kind = \"directory\"\n\n        print(json.dumps({\n            \"ok\": True,\n            \"deleted\": str(target),\n            \"type\": kind,\n        }, indent=2, ensure_ascii=False))\n    except Exception as exc:\n        print(json.dumps({\"error\": str(exc)}, ensure_ascii=False))\n\nmain()\n"
+    },
+    {
+      "id": "coding_run_powershell_v1",
+      "version": 1,
+      "enabled": false,
+      "requireConfirmation": true,
+      "runtime": "python",
+      "timeoutMs": 120000,
+      "systemHint": "Nutze coding_run_powershell, um Tests, Builds, Linter, Git-Befehle oder PowerShell-Kommandos lokal auszuführen. Vermeide interaktive oder endlos laufende Befehle (z. B. Dev-Server).",
+      "schema": {
+        "type": "function",
+        "function": {
+          "name": "coding_run_powershell",
+          "description": "Führt ein PowerShell-Kommando lokal aus und liefert Exit-Code, stdout und stderr als JSON zurück.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "description": "Das auszuführende PowerShell-Kommando."
+              },
+              "cwd": {
+                "type": "string",
+                "description": "Arbeitsverzeichnis für das Kommando (Standard: aktuelles Verzeichnis '.')."
+              },
+              "timeout_sec": {
+                "type": "number",
+                "description": "Timeout in Sekunden (Standard: 30, max. 110)."
+              },
+              "max_output_chars": {
+                "type": "number",
+                "description": "Maximale Zeichenanzahl pro Stream (stdout/stderr, Standard: 12000, max. 50000)."
+              }
+            },
+            "required": [
+              "command"
+            ]
+          }
+        }
+      },
+      "script": "import json\nimport shutil\nimport subprocess\nimport os\nfrom pathlib import Path\n\ndef resolve_safe_path(raw_path, default=\".\"):\n    p = str(raw_path or \"\").strip() or default\n    target = Path(p).expanduser()\n    if not target.is_absolute():\n        target = Path.cwd() / target\n    resolved = target.resolve()\n    ws_root = os.environ.get(\"CODING_WORKSPACE_ROOT\", \"\").strip()\n    if ws_root:\n        root_resolved = Path(ws_root).expanduser().resolve()\n        try:\n            resolved.relative_to(root_resolved)\n        except ValueError:\n            raise ValueError(f\"Pfad liegt außerhalb von CODING_WORKSPACE_ROOT ({root_resolved}): {resolved}\")\n    return resolved\n\ndef truncate_text(text, limit):\n    if len(text) <= limit:\n        return text, False\n    head = limit // 2\n    tail = limit - head\n    return text[:head] + f\"\\n... [{len(text) - limit} Zeichen gekürzt] ...\\n\" + text[-tail:], True\n\ndef main():\n    try:\n        command = str(args.get(\"command\") or \"\").strip()\n        if not command:\n            print(json.dumps({\"error\": \"Parameter 'command' darf nicht leer sein.\"}, ensure_ascii=False))\n            return\n\n        cwd = resolve_safe_path(args.get(\"cwd\"), \".\")\n        if not cwd.exists() or not cwd.is_dir():\n            print(json.dumps({\"error\": f\"Arbeitsverzeichnis nicht gefunden: {cwd}\"}, ensure_ascii=False))\n            return\n\n        timeout_sec = int(args.get(\"timeout_sec\") or 30)\n        timeout_sec = max(1, min(110, timeout_sec))\n        max_chars = int(args.get(\"max_output_chars\") or 12000)\n        max_chars = max(500, min(50000, max_chars))\n\n        shell_exe = shutil.which(\"powershell.exe\") or shutil.which(\"pwsh\") or shutil.which(\"powershell\")\n        if not shell_exe:\n            print(json.dumps({\"error\": \"Weder powershell.exe noch pwsh wurde im PATH gefunden.\"}, ensure_ascii=False))\n            return\n\n        utf8_prefix = \"[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8; \"\n        full_cmd = utf8_prefix + command\n\n        cmd_args = [shell_exe, \"-NoProfile\", \"-NonInteractive\"]\n        if os.name == \"nt\":\n            cmd_args += [\"-ExecutionPolicy\", \"Bypass\"]\n        cmd_args += [\"-Command\", full_cmd]\n\n        timed_out = False\n        try:\n            proc = subprocess.run(\n                cmd_args,\n                cwd=str(cwd),\n                capture_output=True,\n                text=True,\n                encoding=\"utf-8\",\n                errors=\"replace\",\n                timeout=timeout_sec,\n            )\n            exit_code = proc.returncode\n            stdout_raw = proc.stdout or \"\"\n            stderr_raw = proc.stderr or \"\"\n        except subprocess.TimeoutExpired as te:\n            timed_out = True\n            exit_code = -1\n            stdout_raw = te.stdout.decode(\"utf-8\", errors=\"replace\") if isinstance(te.stdout, bytes) else (te.stdout or \"\")\n            stderr_raw = te.stderr.decode(\"utf-8\", errors=\"replace\") if isinstance(te.stderr, bytes) else (te.stderr or \"\")\n\n        stdout, stdout_trunc = truncate_text(stdout_raw, max_chars)\n        stderr, stderr_trunc = truncate_text(stderr_raw, max_chars)\n\n        print(json.dumps({\n            \"ok\": (not timed_out) and (exit_code == 0),\n            \"exit_code\": exit_code,\n            \"cwd\": str(cwd),\n            \"timed_out\": timed_out,\n            \"stdout\": stdout,\n            \"stderr\": stderr,\n            \"stdout_truncated\": stdout_trunc,\n            \"stderr_truncated\": stderr_trunc,\n        }, indent=2, ensure_ascii=False))\n    except Exception as exc:\n        print(json.dumps({\"error\": str(exc)}, ensure_ascii=False))\n\nmain()\n"
+    }
+  ]
+}

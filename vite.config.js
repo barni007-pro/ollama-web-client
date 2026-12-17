@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import { readFileSync, cpSync, existsSync, statSync, createReadStream } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { handlePythonToolRequest } from './pythonRunner.mjs';
+import { handlePythonToolRequest, handleFolderPickerRequest } from './pythonRunner.mjs';
 import { handleOllamaProxyRequest } from './ollamaProxy.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -55,10 +55,16 @@ function pythonToolRunnerPlugin() {
       server.middlewares.use('/api/tools/python', (req, res) => {
         handlePythonToolRequest(req, res);
       });
+      server.middlewares.use('/api/tools/pick-folder', (req, res) => {
+        handleFolderPickerRequest(req, res);
+      });
     },
     configurePreviewServer(server) {
       server.middlewares.use('/api/tools/python', (req, res) => {
         handlePythonToolRequest(req, res);
+      });
+      server.middlewares.use('/api/tools/pick-folder', (req, res) => {
+        handleFolderPickerRequest(req, res);
       });
     },
   };

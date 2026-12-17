@@ -1,0 +1,43 @@
+{
+  "id": "coding_edit_file_v1",
+  "version": 1,
+  "enabled": false,
+  "requireConfirmation": true,
+  "runtime": "python",
+  "timeoutMs": 15000,
+  "systemHint": "Nutze coding_edit_file für gezielte Änderungen in bestehenden Dateien (Search & Replace). Lies die betreffende Stelle vorher mit coding_read_file, damit old_text exakt passt.",
+  "schema": {
+    "type": "function",
+    "function": {
+      "name": "coding_edit_file",
+      "description": "Ersetzt einen exakten Textblock in einer bestehenden Datei und gibt einen Unified-Diff zurück.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Pfad zur Datei."
+          },
+          "old_text": {
+            "type": "string",
+            "description": "Der exakte bestehende Textabschnitt, der ersetzt werden soll."
+          },
+          "new_text": {
+            "type": "string",
+            "description": "Der neue Textabschnitt (leer lassen, um old_text zu löschen)."
+          },
+          "replace_all": {
+            "type": "boolean",
+            "description": "Alle Vorkommen ersetzen (Standard: false – bricht bei mehrfachem Treffer ab)."
+          }
+        },
+        "required": [
+          "path",
+          "old_text",
+          "new_text"
+        ]
+      }
+    }
+  },
+  "script": "import difflib\nimport json\nimport os\nfrom pathlib import Path\n\ndef resolve_safe_path(raw_path, default=\".\"):\n    p = str(raw_path or \"\").strip() or default\n    target = Path(p).expanduser()\n    if not target.is_absolute():\n        target = Path.cwd() / target\n    resolved = target.resolve()\n    ws_root = os.environ.get(\"CODING_WORKSPACE_ROOT\", \"\").strip()\n    if ws_root:\n        root_resolved = Path(ws_root).expanduser().resolve()\n        try:\n            resolved.relative_to(root_resolved)\n        except ValueError:\n            raise ValueError(f\"Pfad liegt außerhalb von CODING_WORKSPACE_ROOT ({root_resolved}): {resolved}\")\n    return resolved\n\ndef main():\n    try:\n        raw_path = str(args.get(\"path\") or \"\").strip()\n        old_text = args.get(\"old_text\")\n        new_text = args.get(\"new_text\")\n        replace_all = bool(args.get(\"replace_all\", False))\n\n        if not raw_path:\n            print(json.dumps({\"error\": \"Parameter 'path' darf nicht leer sein.\"}, ensure_ascii=False))\n            return\n        if old_text is None or str(old_text) == \"\":\n            print(json.dumps({\"error\": \"Parameter 'old_text' darf nicht leer sein.\"}, ensure_ascii=False))\n            return\n        if new_text is None:\n            new_text = \"\"\n\n        target = resolve_safe_path(raw_path)\n        if not target.exists() or not target.is_file():\n            print(json.dumps({\"error\": f\"Datei nicht gefunden: {target}\"}, ensure_ascii=False))\n            return\n\n        raw_bytes = target.read_bytes()\n        if b\"\\x00\" in raw_bytes[:8192]:\n            print(json.dumps({\"error\": \"Binärdatei kann nicht mit coding_edit_file bearbeitet werden.\"}, ensure_ascii=False))\n            return\n\n        original = raw_bytes.decode(\"utf-8\", errors=\"replace\")\n        uses_crlf = \"\\r\\n\" in original\n        norm_orig = original.replace(\"\\r\\n\", \"\\n\")\n        norm_old = str(old_text).replace(\"\\r\\n\", \"\\n\")\n        norm_new = str(new_text).replace(\"\\r\\n\", \"\\n\")\n\n        count = norm_orig.count(norm_old)\n        if count == 0:\n            print(json.dumps({\n                \"error\": \"old_text wurde in der Datei nicht gefunden. Bitte Datei mit coding_read_file prüfen.\"\n            }, ensure_ascii=False))\n            return\n        if count > 1 and not replace_all:\n            print(json.dumps({\n                \"error\": f\"old_text kommt {count}-mal vor. Bitte mehr Kontext angeben oder replace_all=true setzen.\"\n            }, ensure_ascii=False))\n            return\n\n        if replace_all:\n            norm_updated = norm_orig.replace(norm_old, norm_new)\n            replacements = count\n        else:\n            norm_updated = norm_orig.replace(norm_old, norm_new, 1)\n            replacements = 1\n\n        final_text = norm_updated.replace(\"\\n\", \"\\r\\n\") if uses_crlf else norm_updated\n        with open(target, \"w\", encoding=\"utf-8\", newline=\"\") as f:\n            f.write(final_text)\n\n        diff_lines = list(difflib.unified_diff(\n            norm_orig.splitlines(),\n            norm_updated.splitlines(),\n            fromfile=f\"a/{target.name}\",\n            tofile=f\"b/{target.name}\",\n            lineterm=\"\",\n            n=2,\n        ))\n        diff_preview = \"\\n\".join(diff_lines[:120])\n        if len(diff_lines) > 120:\n            diff_preview += \"\\n... (Diff gekürzt)\"\n\n        print(json.dumps({\n            \"ok\": True,\n            \"path\": str(target),\n            \"replacements\": replacements,\n            \"diff\": diff_preview,\n        }, indent=2, ensure_ascii=False))\n    except Exception as exc:\n        print(json.dumps({\"error\": str(exc)}, ensure_ascii=False))\n\nmain()\n"
+}

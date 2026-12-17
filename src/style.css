@@ -132,6 +132,26 @@ html, body {
   min-width: 0;
 }
 
+.coding-workspace-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.sidebar-section label.coding-workspace-label {
+  font-size: 0.72rem;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-dim);
+}
+
+.coding-workspace-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  padding: 6px 8px;
+}
+
 .api-key-toggle {
   display: inline-flex;
   align-items: center;
@@ -147,6 +167,105 @@ html, body {
 
 .proxy-auth-dialog {
   max-width: 420px;
+}
+
+.tool-confirm-checkbox-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.tool-confirm-checkbox-row input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+
+.tool-confirm-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: rgba(245, 158, 11, 0.16);
+  color: #f5b942;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.tool-confirm-dialog {
+  width: min(640px, 92vw);
+  max-width: 640px;
+}
+
+.tool-confirm-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tool-confirm-name {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.tool-confirm-workspace {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--text-dim);
+  word-break: break-all;
+}
+
+.tool-confirm-workspace code {
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.tool-confirm-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tool-confirm-block-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.tool-confirm-pre {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.tool-confirm-command-pre {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.07);
 }
 
 .proxy-auth-error {
@@ -1801,6 +1920,16 @@ dialog::backdrop {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.tools-bulk-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.02);
 }
 
 .tools-list {
