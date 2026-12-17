@@ -1,0 +1,471 @@
+// Benutzeroberfläche für den Einstellungs-Manager (Profile, Editor, JSON-Import/-Export)
+
+import {
+  NUM_CTX_OPTIONS,
+  clampMaxToolIterations,
+  createDefaultSettingsValues,
+  loadSettingsProfiles,
+  getActiveSettingsId,
+  setActiveSettingsId,
+  upsertSettingsProfile,
+  deleteSettingsProfile,
+  generateSettingsId,
+  validateSettingsProfile,
+  serializeSettingsProfileForExport,
+  serializeAllSettingsProfilesForExport,
+  parseImportedSettingsJson,
+  importSettingsProfiles,
+} from './settingsStorage.js';
+import { t, getLocale } from './i18n.js';
+
+function downloadJsonFile(filename, jsonString) {
+  const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function safeFloat(value, fallback) {
+  const num = parseFloat(value);
+  return Number.isFinite(num) ? num : fallback;
+}
+
+function safeInt(value, fallback) {
+  const num = parseInt(value, 10);
+  return Number.isFinite(num) ? num : fallback;
+}
+
+export function formatCtx(n) {
+  return n >= 1048576 ? `${n / 1048576}M` : n >= 1024 ? `${n / 1024}K` : `${n}`;
+}
+
+/** Erzeugt eine kompakte Übersicht der aktiven Parameter eines Einstellungs-Profils. */
+export function formatSettingsSummary(profile) {
+  if (!profile) return '';
+  const parts = [];
+  if (profile.temperature?.enabled) parts.push(`temp ${profile.temperature.value}`);
+  if (profile.topP?.enabled) parts.push(`top_p ${profile.topP.value}`);
+  if (profile.topK?.enabled) parts.push(`top_k ${profile.topK.value}`);
+  if (profile.numCtx?.enabled) parts.push(`ctx ${formatCtx(profile.numCtx.value)}`);
+  if (profile.numKeep?.enabled) parts.push(`keep ${profile.numKeep.value}`);
+  if (profile.maxTokens?.enabled) parts.push(`max ${profile.maxTokens.value}`);
+  if (profile.draftNumPredict?.enabled) parts.push(`draft ${profile.draftNumPredict.value}`);
+  if (profile.systemPrompt && profile.systemPrompt.trim()) {
+    parts.push(t('settingsManager.summarySystemPrompt'));
+  }
+  if (!profile.keepAlive) {
+    parts.push('keep_alive 0');
+  } else if (profile.keepAliveDuration && profile.keepAliveDuration !== '5m') {
+    parts.push(`keep_alive ${profile.keepAliveDuration}`);
+  }
+  if (parts.length === 0) {
+    return t('settingsManager.summaryDefaults');
+  }
+  return parts.join(' · ');
+}
+
+/**
+ * Initialisiert den Einstellungs-Manager-Dialog (Listenansicht + Editor).
+ * @param {object} opts
+ * @param {(message: string, type?: string) => void} opts.showToast
+ * @param {(profile: object|null) => void} opts.onSettingsChanged
+ */
+export function initSettingsManagerUi({
+  showToast,
+  onSettingsChanged,
+}) {
+  const $ = (id) => document.getElementById(id);
+
+  const dialog = $('settings-dialog');
+  const listView = $('settings-list-view');
+  const listEl = $('settings-list');
+  const newBtn = $('settings-new-btn');
+  const importBtn = $('settings-import-btn');
+  const importInput = $('settings-import-input');
+  const exportAllBtn = $('settings-export-all-btn');
+  const closeBtn = $('settings-close-btn');
+
+  const editorForm = $('settings-editor-form');
+  const editorTitle = $('settings-editor-title');
+  const backBtn = $('settings-editor-back-btn');
+  const editorCloseBtn = $('settings-editor-close-btn');
+  const cancelBtn = $('settings-editor-cancel-btn');
+  const editorErrorEl = $('settings-editor-error');
+
+  const nameInput = $('setting-profile-name');
+  const enableTemperature = $('enable-temperature');
+  const temperature = $('setting-temperature');
+  const temperatureValue = $('temperature-value');
+  const enableTopP = $('enable-top-p');
+  const topP = $('setting-top-p');
+  const enableTopK = $('enable-top-k');
+  const topK = $('setting-top-k');
+  const enableNumCtx = $('enable-num-ctx');
+  const numCtx = $('setting-num-ctx');
+  const enableNumKeep = $('enable-num-keep');
+  const numKeep = $('setting-num-keep');
+  const enableMaxTokens = $('enable-max-tokens');
+  const maxTokens = $('setting-max-tokens');
+  const enableDraftNumPredict = $('enable-draft-num-predict');
+  const draftNumPredict = $('setting-draft-num-predict');
+  const systemPrompt = $('setting-system-prompt');
+  const keepAlive = $('setting-keep-alive');
+  const keepAliveDuration = $('setting-keep-alive-duration');
+  const keepAliveCustom = $('setting-keep-alive-custom');
+  const maxToolIterations = $('setting-max-tool-iterations');
+
+  if (!dialog) {
+    return {
+      open: () => {},
+      refreshTranslations: () => {},
+    };
+  }
+
+  let editingProfileId = null;
+
+  function populateNumCtxOptions() {
+    if (!numCtx) return;
+    const previousValue = numCtx.value;
+    numCtx.innerHTML = '';
+    for (const value of NUM_CTX_OPTIONS) {
+      const option = document.createElement('option');
+      option.value = String(value);
+      option.textContent = t('settings.numCtxTokenOption', {
+        count: value.toLocaleString(getLocale()),
+        short: formatCtx(value),
+      });
+      numCtx.appendChild(option);
+    }
+    if (previousValue) numCtx.value = previousValue;
+  }
+
+  function syncParam(checkbox, input, setting) {
+    checkbox.checked = !!setting.enabled;
+    const value = Number.isFinite(setting.value) ? setting.value : 0;
+    input.value = String(value);
+    input.disabled = !setting.enabled;
+  }
+
+  function showEditorError(msg) {
+    if (!msg) {
+      editorErrorEl.hidden = true;
+      editorErrorEl.textContent = '';
+      return;
+    }
+    editorErrorEl.textContent = msg;
+    editorErrorEl.hidden = false;
+  }
+
+  function mapValidationError(code) {
+    switch (code) {
+      case 'SETTINGS_NAME_REQUIRED':
+        return t('settingsManager.errNameRequired');
+      case 'INVALID_JSON':
+        return t('settingsManager.errInvalidJson');
+      case 'INVALID_FORMAT':
+        return t('settingsManager.errInvalidFormat');
+      case 'NO_VALID_PROFILES':
+        return t('settingsManager.errNoValidProfiles');
+      default:
+        return code || t('settingsManager.errUnknown');
+    }
+  }
+
+  function renderSettingsList() {
+    const profiles = loadSettingsProfiles();
+    const activeId = getActiveSettingsId();
+    listEl.innerHTML = '';
+
+    if (profiles.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'tools-empty';
+      empty.textContent = t('settingsManager.empty');
+      listEl.appendChild(empty);
+      return;
+    }
+
+    for (const profile of profiles) {
+      const isActive = profile.id === activeId;
+      const card = document.createElement('div');
+      card.className = 'server-card' + (isActive ? ' server-card-active' : '');
+      card.dataset.settingsId = profile.id;
+
+      const header = document.createElement('div');
+      header.className = 'server-card-header';
+
+      const titleGroup = document.createElement('div');
+      titleGroup.className = 'server-card-title-group';
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'server-card-name';
+      nameEl.textContent = profile.name;
+      titleGroup.appendChild(nameEl);
+
+      if (isActive) {
+        const activeBadge = document.createElement('span');
+        activeBadge.className = 'server-badge server-badge-active';
+        activeBadge.textContent = t('settingsManager.activeBadge');
+        titleGroup.appendChild(activeBadge);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'server-card-actions';
+
+      if (!isActive) {
+        const useBtn = document.createElement('button');
+        useBtn.type = 'button';
+        useBtn.className = 'btn btn-small btn-primary';
+        useBtn.textContent = t('settingsManager.use');
+        useBtn.addEventListener('click', () => {
+          setActiveSettingsId(profile.id);
+          renderSettingsList();
+          onSettingsChanged?.(profile);
+          showToast(t('settingsManager.toastSwitched', { name: profile.name }), 'info');
+        });
+        actions.appendChild(useBtn);
+      }
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'btn btn-small btn-ghost';
+      editBtn.textContent = t('settingsManager.edit');
+      editBtn.addEventListener('click', () => openEditor(profile));
+
+      const exportBtn = document.createElement('button');
+      exportBtn.type = 'button';
+      exportBtn.className = 'btn btn-small btn-ghost';
+      exportBtn.textContent = t('settingsManager.export');
+      exportBtn.addEventListener('click', () => {
+        const slug = profile.name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-|-$/g, '') || profile.id;
+        downloadJsonFile(`settings-${slug}.json`, serializeSettingsProfileForExport(profile));
+        showToast(t('settingsManager.toastExported'), 'success');
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn btn-small btn-ghost tool-delete-btn';
+      delBtn.textContent = t('settingsManager.delete');
+      delBtn.addEventListener('click', () => {
+        if (!window.confirm(t('settingsManager.deleteConfirm', { name: profile.name }))) return;
+        const remaining = deleteSettingsProfile(profile.id);
+        const nextActive = remaining.find((p) => p.id === getActiveSettingsId()) || remaining[0] || null;
+        renderSettingsList();
+        onSettingsChanged?.(nextActive);
+        showToast(t('settingsManager.toastDeleted', { name: profile.name }), 'info');
+      });
+
+      actions.appendChild(editBtn);
+      actions.appendChild(exportBtn);
+      actions.appendChild(delBtn);
+
+      header.appendChild(titleGroup);
+      header.appendChild(actions);
+
+      const summaryEl = document.createElement('div');
+      summaryEl.className = 'settings-card-summary';
+      summaryEl.textContent = formatSettingsSummary(profile);
+
+      card.appendChild(header);
+      card.appendChild(summaryEl);
+
+      if (profile.systemPrompt && profile.systemPrompt.trim()) {
+        const promptPreview = document.createElement('div');
+        promptPreview.className = 'settings-card-prompt';
+        promptPreview.textContent = profile.systemPrompt.trim();
+        card.appendChild(promptPreview);
+      }
+
+      listEl.appendChild(card);
+    }
+  }
+
+  function showListView() {
+    listView.hidden = false;
+    editorForm.hidden = true;
+    renderSettingsList();
+  }
+
+  function openEditor(profile = null) {
+    editingProfileId = profile ? profile.id : null;
+    editorTitle.textContent = profile
+      ? t('settingsManager.editorTitleEdit')
+      : t('settingsManager.editorTitleNew');
+
+    const src = profile || createDefaultSettingsValues();
+
+    nameInput.value = profile?.name ?? '';
+    syncParam(enableTemperature, temperature, src.temperature);
+    temperatureValue.textContent = String(src.temperature.value);
+
+    syncParam(enableTopP, topP, src.topP);
+    syncParam(enableTopK, topK, src.topK);
+    syncParam(enableNumKeep, numKeep, src.numKeep);
+    syncParam(enableMaxTokens, maxTokens, src.maxTokens);
+    syncParam(enableDraftNumPredict, draftNumPredict, src.draftNumPredict);
+
+    populateNumCtxOptions();
+    const ctxValue = NUM_CTX_OPTIONS.includes(src.numCtx.value) ? src.numCtx.value : 2048;
+    numCtx.value = String(ctxValue);
+    enableNumCtx.checked = !!src.numCtx.enabled;
+    numCtx.disabled = !src.numCtx.enabled;
+
+    systemPrompt.value = src.systemPrompt || '';
+    keepAlive.checked = src.keepAlive !== false;
+    const presetValues = [...keepAliveDuration.options]
+      .map((o) => o.value)
+      .filter((v) => v !== 'custom');
+    if (presetValues.includes(src.keepAliveDuration)) {
+      keepAliveDuration.value = src.keepAliveDuration;
+      keepAliveCustom.value = '';
+      keepAliveCustom.hidden = true;
+    } else {
+      keepAliveDuration.value = 'custom';
+      keepAliveCustom.value = src.keepAliveDuration || '5m';
+      keepAliveCustom.hidden = false;
+    }
+    keepAliveDuration.disabled = !keepAlive.checked;
+    keepAliveCustom.disabled = !keepAlive.checked;
+    if (maxToolIterations) {
+      maxToolIterations.value = String(clampMaxToolIterations(src.maxToolIterations));
+    }
+
+    showEditorError('');
+    listView.hidden = true;
+    editorForm.hidden = false;
+    nameInput.focus();
+  }
+
+  function handleSave(e) {
+    e.preventDefault();
+    const candidate = {
+      id: editingProfileId || generateSettingsId(),
+      name: nameInput.value.trim(),
+      temperature: { enabled: enableTemperature.checked, value: safeFloat(temperature.value, 0.7) },
+      topP: { enabled: enableTopP.checked, value: safeFloat(topP.value, 0.9) },
+      topK: { enabled: enableTopK.checked, value: safeInt(topK.value, 40) },
+      maxTokens: { enabled: enableMaxTokens.checked, value: safeInt(maxTokens.value, 0) },
+      numCtx: { enabled: enableNumCtx.checked, value: safeInt(numCtx.value, 2048) },
+      numKeep: { enabled: enableNumKeep.checked, value: safeInt(numKeep.value, 0) },
+      draftNumPredict: { enabled: enableDraftNumPredict.checked, value: safeInt(draftNumPredict.value, 0) },
+      systemPrompt: systemPrompt.value,
+      keepAlive: keepAlive.checked,
+      keepAliveDuration: keepAliveDuration.value === 'custom'
+        ? (keepAliveCustom.value.trim() || '5m')
+        : keepAliveDuration.value,
+      maxToolIterations: maxToolIterations
+        ? clampMaxToolIterations(maxToolIterations.value)
+        : clampMaxToolIterations(20),
+    };
+
+    const validationErr = validateSettingsProfile(candidate);
+    if (validationErr) {
+      showEditorError(mapValidationError(validationErr));
+      nameInput.focus();
+      return;
+    }
+
+    const { profiles, profile: saved } = upsertSettingsProfile(candidate);
+    const active = profiles.find((p) => p.id === getActiveSettingsId()) || saved;
+
+    showEditorError('');
+    showListView();
+    onSettingsChanged?.(active);
+    showToast(t('settingsManager.toastSaved', { name: saved.name }), 'success');
+  }
+
+  function handleExportAll() {
+    const profiles = loadSettingsProfiles();
+    if (profiles.length === 0) {
+      showToast(t('settingsManager.toastNothingToExport'), 'info');
+      return;
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadJsonFile(`ollama-settings-${stamp}.json`, serializeAllSettingsProfilesForExport(profiles));
+    showToast(t('settingsManager.toastExported'), 'success');
+  }
+
+  async function handleImportFile(file) {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseImportedSettingsJson(text);
+      const { profiles, added, updated } = importSettingsProfiles(parsed);
+      const active = profiles.find((p) => p.id === getActiveSettingsId()) || profiles[0] || null;
+      renderSettingsList();
+      onSettingsChanged?.(active);
+      showToast(t('settingsManager.toastImported', { added, updated }), 'success');
+    } catch (err) {
+      showToast(t('settingsManager.toastImportError', { error: mapValidationError(err.message) }), 'error');
+    }
+  }
+
+  // Event-Listener für Parameter-Checkboxen & Slider
+  temperature?.addEventListener('input', () => {
+    temperatureValue.textContent = temperature.value;
+  });
+
+  const paramPairs = [
+    [enableTemperature, temperature],
+    [enableTopP, topP],
+    [enableTopK, topK],
+    [enableNumCtx, numCtx],
+    [enableNumKeep, numKeep],
+    [enableMaxTokens, maxTokens],
+    [enableDraftNumPredict, draftNumPredict],
+    [keepAlive, keepAliveDuration],
+    [keepAlive, keepAliveCustom],
+  ];
+  for (const [checkbox, input] of paramPairs) {
+    checkbox?.addEventListener('change', () => {
+      if (input) input.disabled = !checkbox.checked;
+    });
+  }
+
+  keepAliveDuration?.addEventListener('change', () => {
+    const isCustom = keepAliveDuration.value === 'custom';
+    keepAliveCustom.hidden = !isCustom;
+    if (isCustom) keepAliveCustom.focus();
+  });
+
+  // Manager-Buttons
+  newBtn?.addEventListener('click', () => openEditor(null));
+  exportAllBtn?.addEventListener('click', handleExportAll);
+  importBtn?.addEventListener('click', () => importInput?.click());
+  importInput?.addEventListener('change', () => {
+    const file = importInput.files?.[0];
+    importInput.value = '';
+    handleImportFile(file);
+  });
+
+  closeBtn?.addEventListener('click', () => dialog.close());
+  backBtn?.addEventListener('click', showListView);
+  editorCloseBtn?.addEventListener('click', () => dialog.close());
+  cancelBtn?.addEventListener('click', showListView);
+  editorForm?.addEventListener('submit', handleSave);
+
+  populateNumCtxOptions();
+
+  return {
+    open() {
+      showListView();
+      if (!dialog.open) {
+        dialog.showModal();
+      }
+    },
+    refreshTranslations() {
+      populateNumCtxOptions();
+      if (!listView.hidden) {
+        renderSettingsList();
+      } else {
+        editorTitle.textContent = editingProfileId
+          ? t('settingsManager.editorTitleEdit')
+          : t('settingsManager.editorTitleNew');
+      }
+    },
+  };
+}

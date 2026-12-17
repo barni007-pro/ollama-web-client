@@ -1,0 +1,305 @@
+// Kleiner Client für die Ollama REST-API
+
+// Debug-Hook: kann von außen gesetzt werden, um Request/Response zu loggen
+export const debugHooks = {
+  onRequest: null,   // (method, url, body) => void
+  onResponse: null,  // (method, url, status, bodyText) => void
+  onError: null,     // (method, url, error) => void
+};
+
+export class OllamaClient {
+  constructor(baseUrl, options = '') {
+    this.baseUrl = baseUrl.replace(/\/+$/, '');
+    const opts = typeof options === 'string' ? { apiKey: options } : (options ?? {});
+    this.apiKey = (opts.apiKey ?? '').trim();
+    this.proxyAuth = (opts.proxyAuth ?? '').trim();
+    this.onProxyAuthRequired = typeof opts.onProxyAuthRequired === 'function' ? opts.onProxyAuthRequired : null;
+    this.proxyAvailable = null; // null = unbekannt, true = verfügbar, false = direkt verbinden
+  }
+
+  /** Erstellt Request-Header inkl. optionalem Authorization-Header. */
+  buildHeaders(extra = {}) {
+    const headers = { ...extra };
+    if (this.apiKey) {
+      headers.Authorization = /^Bearer\s+/i.test(this.apiKey)
+        ? this.apiKey
+        : `Bearer ${this.apiKey}`;
+    }
+    return headers;
+  }
+
+  /** Prüft, ob für diese Ziel-URL der lokale CORS-Proxy genutzt werden soll. */
+  shouldUseProxy() {
+    if (this.proxyAvailable === false) return false;
+    if (!/^https?:\/\//i.test(this.baseUrl)) return false;
+    if (typeof window === 'undefined' || !window.location?.origin) return false;
+    try {
+      return new URL(this.baseUrl).origin !== window.location.origin;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Sendet einen Request (bei externen URLs automatisch über /ollama-proxy zur CORS-Vermeidung). */
+  async request(path, { method, headers: extraHeaders, body, signal, timeoutMs } = {}) {
+    const directHeaders = this.buildHeaders(extraHeaders);
+    const buildOpts = (headers) => {
+      const opts = {};
+      if (method) opts.method = method;
+      if (Object.keys(headers).length > 0) opts.headers = headers;
+      if (body !== undefined) opts.body = body;
+      if (signal) {
+        opts.signal = signal;
+      } else if (timeoutMs) {
+        opts.signal = AbortSignal.timeout(timeoutMs);
+      }
+      return opts;
+    };
+
+    if (this.shouldUseProxy()) {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const proxyHeaders = { ...directHeaders, 'X-Ollama-Target': this.baseUrl };
+        if (this.proxyAuth) {
+          proxyHeaders['X-Proxy-Authorization'] = this.proxyAuth;
+        }
+        const proxyRes = await fetch(`/ollama-proxy${path}`, buildOpts(proxyHeaders));
+        if (proxyRes.headers?.get?.('x-ollama-proxy') === '1') {
+          this.proxyAvailable = true;
+          if (
+            proxyRes.headers.get('x-ollama-proxy-auth-required') === '1'
+            && this.onProxyAuthRequired
+            && attempt < 2
+          ) {
+            const proxyHost = proxyRes.headers.get('x-ollama-proxy-host') || '';
+            const proxyUser = proxyRes.headers.get('x-ollama-proxy-user') || '';
+            const authHeader = await this.onProxyAuthRequired({
+              proxyHost,
+              proxyUser,
+              retry: attempt > 0 || Boolean(this.proxyAuth),
+            });
+            if (!authHeader) return proxyRes;
+            this.proxyAuth = authHeader;
+            continue;
+          }
+          return proxyRes;
+        }
+        // Proxy-Endpunkt nicht vorhanden (z. B. reines statisches Hosting) -> direkt versuchen
+        this.proxyAvailable = false;
+        break;
+      }
+    }
+
+    const directOpts = buildOpts(directHeaders);
+    return fetch(`${this.baseUrl}${path}`, Object.keys(directOpts).length > 0 ? directOpts : undefined);
+  }
+
+  /** Extrahiert eine lesbare Fehlermeldung aus einer fehlgeschlagenen HTTP-Antwort. */
+  async readErrorMessage(res) {
+    const text = await res.text().catch(() => '');
+    if (text) {
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed?.error) return `HTTP ${res.status}: ${parsed.error}`;
+      } catch {
+        // kein JSON
+      }
+      return `HTTP ${res.status}: ${text.slice(0, 200)}`;
+    }
+    return `HTTP ${res.status}`;
+  }
+
+  /** Prüft, ob der Server erreichbar ist. */
+  async ping() {
+    const url = `${this.baseUrl}/api/version`;
+    debugHooks.onRequest?.('GET', url, '');
+    const res = await this.request('/api/version', { timeoutMs: 8000 });
+    if (res.ok) {
+      const data = await res.json();
+      debugHooks.onResponse?.('GET', url, res.status, data);
+      return data;
+    }
+    // Manche öffentlichen Proxies / Cloud-Server (z. B. ollama.com) bieten /api/version nicht an -> Fallback auf /api/tags
+    if (res.status === 404 || res.status === 405) {
+      const tagsUrl = `${this.baseUrl}/api/tags`;
+      debugHooks.onRequest?.('GET', tagsUrl, '');
+      const tagsRes = await this.request('/api/tags', { timeoutMs: 8000 });
+      if (tagsRes.ok) {
+        const data = await tagsRes.json().catch(() => ({}));
+        debugHooks.onResponse?.('GET', tagsUrl, tagsRes.status, data);
+        return { version: '' };
+      }
+      const err = new Error(await this.readErrorMessage(tagsRes));
+      debugHooks.onError?.('GET', tagsUrl, err);
+      throw err;
+    }
+    const err = new Error(await this.readErrorMessage(res));
+    debugHooks.onError?.('GET', url, err);
+    throw err;
+  }
+
+  /** Listet lokal verfügbare Modelle. */
+  async listModels() {
+    const url = `${this.baseUrl}/api/tags`;
+    debugHooks.onRequest?.('GET', url, '');
+    const res = await this.request('/api/tags');
+    if (!res.ok) {
+      const err = new Error(await this.readErrorMessage(res));
+      debugHooks.onError?.('GET', url, err);
+      throw err;
+    }
+    const data = await res.json();
+    debugHooks.onResponse?.('GET', url, res.status, data);
+    return data.models ?? [];
+  }
+
+  /** Listet aktuell im Speicher geladene Modelle (/api/ps). */
+  async listRunningModels() {
+    const url = `${this.baseUrl}/api/ps`;
+    debugHooks.onRequest?.('GET', url, '');
+    const res = await this.request('/api/ps', { timeoutMs: 5000 });
+    if (!res.ok) {
+      const err = new Error(await this.readErrorMessage(res));
+      debugHooks.onError?.('GET', url, err);
+      throw err;
+    }
+    const data = await res.json();
+    debugHooks.onResponse?.('GET', url, res.status, data);
+    return data.models ?? [];
+  }
+
+  /** Holt detaillierte Modell-Informationen (Familie, Parameter, Kontext, Fähigkeiten). */
+  async showModel(name) {
+    const url = `${this.baseUrl}/api/show`;
+    const body = { name };
+    debugHooks.onRequest?.('POST', url, body);
+    const res = await this.request('/api/show', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const err = new Error(await this.readErrorMessage(res));
+      debugHooks.onError?.('POST', url, err);
+      throw err;
+    }
+    const data = await res.json();
+    debugHooks.onResponse?.('POST', url, res.status, data);
+    return data;
+  }
+
+  /**
+   * Streamt eine Chat-Antwort.
+   * @param {object} opts
+   * @param {string} opts.model
+   * @param {Array<{role: string, content: string, tool_calls?: Array<object>, tool_name?: string}>} opts.messages
+   * @param {object} opts.options - Ollama-Optionen (temperature, num_predict, …)
+   * @param {number|string} opts.keepAlive
+   * @param {boolean|string} [opts.think]
+   * @param {Array<object>} [opts.tools] - Optionale Tool-Definitionen (Ollama function schema)
+   * @param {AbortSignal} opts.signal
+   * @param {(chunk: string) => void} opts.onToken
+   * @param {(chunk: string) => void} [opts.onThinking] - Thinking-Ausgabe (falls vom Modell geliefert)
+   * @returns {Promise<object>} finale Antwort (eval_count, total_duration, tool_calls, …)
+   */
+  async chatStream({ model, messages, options = {}, keepAlive, think, tools, signal, onToken, onThinking }) {
+    const url = `${this.baseUrl}/api/chat`;
+    // `think` kann auf Root-Ebene stehen (neue Ollama-Versionen) oder pro Nachricht.
+    // Wir senden beides, damit es unabhängig von der Server-Version wirkt.
+    const requestBody = { model, messages, stream: true, options, keep_alive: keepAlive };
+    if (think !== undefined) requestBody.think = think;
+    if (Array.isArray(tools) && tools.length > 0) requestBody.tools = tools;
+    debugHooks.onRequest?.('POST', url, requestBody);
+
+    const res = await this.request('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+      signal,
+    });
+
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      debugHooks.onError?.('POST', url, new Error(`HTTP ${res.status}: ${text || res.statusText}`));
+      throw new Error(`HTTP ${res.status}: ${text || res.statusText}`);
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let finalData = null;
+    const collectedToolCalls = [];
+    let collectedContent = '';
+
+    const processLine = (line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return;
+      let parsed;
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch {
+        return;
+      }
+      if (parsed.error) {
+        debugHooks.onError?.('POST', url, new Error(parsed.error));
+        throw new Error(parsed.error);
+      }
+      if (parsed.message?.content) {
+        collectedContent += parsed.message.content;
+        onToken(parsed.message.content);
+      }
+      if (Array.isArray(parsed.message?.tool_calls) && parsed.message.tool_calls.length > 0) {
+        collectedToolCalls.push(...parsed.message.tool_calls);
+      }
+      // Thinking kann als String oder Array von Blöcken geliefert werden
+      const thinkingValue = parsed.message?.thinking;
+      if (thinkingValue && onThinking) {
+        const text = Array.isArray(thinkingValue)
+          ? thinkingValue.map((b) => (typeof b === 'string' ? b : b?.text ?? '')).join('')
+          : String(thinkingValue);
+        if (text) onThinking(text);
+      }
+      if (parsed.done) finalData = parsed;
+    };
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop(); // unvollständige Zeile zurückbehalten
+
+      for (const line of lines) {
+        processLine(line);
+      }
+    }
+
+    // Restliche Bytes im Decoder und verbliebenen Buffer verarbeiten
+    buffer += decoder.decode();
+    if (buffer.trim()) {
+      for (const line of buffer.split('\n')) {
+        processLine(line);
+      }
+    }
+
+    const result = finalData ? { ...finalData } : {};
+    if (collectedToolCalls.length > 0) {
+      result.tool_calls = collectedToolCalls;
+    }
+
+    // Finale zusammengefasste Response loggen (ohne einzelne Streaming-Chunks)
+    if (debugHooks.onResponse) {
+      const debugSummary = {
+        ...result,
+        message: {
+          ...(result.message ?? { role: 'assistant' }),
+          content: collectedContent,
+          ...(collectedToolCalls.length > 0 ? { tool_calls: collectedToolCalls } : {}),
+        },
+      };
+      debugHooks.onResponse('POST', url, res.status, debugSummary);
+    }
+
+    return result;
+  }
+}

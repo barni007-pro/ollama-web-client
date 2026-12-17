@@ -1,0 +1,242 @@
+# 🦙 Ollama Web Client
+
+A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for local and remote [Ollama](https://ollama.com/) servers. Built with vanilla JavaScript and Vite, it features real-time streaming, thinking/reasoning model support, multimodal file & screenshot attachments, LaTeX math and syntax-highlighted Markdown rendering, and a built-in client-side **Tool Calling** engine supporting both sandboxed JavaScript (Web Workers) and local Python scripts.
+
+---
+
+## ✨ Features
+
+### 🔌 Connection & Model Management
+- **Server Manager & Multi-Server Profiles**: Save and organize multiple Ollama server profiles (name, base URL, and optional **Bearer API Key**) for local (`http://localhost:11434`), LAN, or cloud endpoints (such as `https://ollama.com`).
+  - **Quick Switcher**: Switch active servers directly from a compact sidebar dropdown with live URL preview and reconnect button.
+  - **Live Connection Testing**: Check individual servers—or test all servers in parallel—to inspect online/offline status, Ollama version, and response latency (`ms`), including an inline connection test in the server editor before saving.
+  - **JSON Import & Export**: Export single server profiles or your entire server list as JSON and import/merge them across devices.
+  - **Automatic Migration**: Existing `ollama_url` / `ollama_api_key` settings in `localStorage` are automatically migrated into an initial server profile.
+- **Built-in CORS & Corporate Proxy Support**: When running via the local Node.js server or Vite dev server, requests to external Ollama servers are automatically routed through `/ollama-proxy` to avoid browser CORS errors, with full support for `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, and an interactive **HTTP 407 Proxy Authentication** dialog (credentials are stored in session memory only).
+- **Model Inspector**: Displays detailed model metadata (family, parameter count, quantization, context length) and capability badges (e.g., vision, tools, thinking).
+- **Running Processes Monitor (`/api/ps`)**: Live modal polling every 5 seconds to monitor models currently loaded in memory, including size, VRAM/CPU processor split, context window, and expiration countdown.
+
+### 💬 Rich Chat Experience
+- **Real-Time Streaming**: Token-by-token streaming with instant stop/abort control and per-message performance stats (tokens/sec, input tokens, output tokens).
+- **Thinking / Reasoning Models**: Automatically detects thinking-capable models, lets you toggle or select reasoning levels, and displays model thought processes in collapsible **Thinking** blocks.
+- **Markdown, Code & Math Rendering**:
+  - GitHub Flavored Markdown (`marked`) with XSS sanitization (`DOMPurify`).
+  - Syntax highlighting (`highlight.js`) with one-click **Copy** and **Download as File** buttons on every code block.
+  - Inline (`$...$`, `\(...\)`) and block (`$$...$$`, `\[...\]`) LaTeX math rendering powered by **KaTeX**.
+- **Bilingual UI (i18n)**: Switch seamlessly between **English** and **German** directly from the sidebar.
+- **Collapsible Sidebar & Persistent History**: Conversations, server profiles, and settings profiles are automatically saved in `localStorage`, with the app version displayed directly in the sidebar.
+
+### 📎 Multimodal Attachments & Screenshot Capture
+- **Images (Vision)**: Attach `PNG`, `JPEG`, `GIF`, `WebP`, or `BMP` images for vision-capable Ollama models.
+- **PDF Text Extraction**: Client-side PDF parsing powered by `pdfjs-dist` (including CMap and standard font support).
+- **Text & Code Files**: Attach `.txt`, `.md`, `.xml`, `.json`, `.csv`, `.log`, `.yml`, `.yaml`, `.html`, `.css`, `.js`, `.ts`, `.py`, `.sql`, and other text formats.
+- **Drag & Drop & Clipboard Paste**: Drop files directly onto the chat area or paste images straight from your clipboard (`Ctrl+V`).
+- **Built-in Screenshot & Crop Tool**: Capture a screen, window, or tab directly from the browser (`getDisplayMedia`) and interactively crop a region—or attach the full capture—before sending.
+
+### 🛠️ Client-Side Tool Calling & Tool Manager
+- **Visual Tool Manager & Editor**: Create, edit, toggle, import, export (JSON), or reset tools directly in the browser.
+  - Visual **Parameter Builder** (`string`, `number`, `boolean`, required flags).
+  - Optional **System Prompt Hint** automatically appended when a tool is active.
+  - Syntax-highlighted code editor with configurable execution timeout (`100 ms` – `120,000 ms`).
+  - Built-in **Sandbox Tester** to test tools with custom JSON arguments before using them in chat.
+  - Configurable maximum tool-calling iterations per message (default: `20`).
+- **Dual Execution Runtimes**:
+  - **JavaScript (Web Worker Sandbox)**: Runs isolated in a browser Web Worker (`importScripts` disabled) with `async/await` and `fetch()` support and enforced timeouts.
+  - **Python (Local Runner)**: Executes Python tools locally via `/api/tools/python` (receives parameters in `args` and `sys.argv[1]`, returns `stdout`). Even when the UI is served from Docker/NAS, it automatically falls back to a local client runner at `http://127.0.0.1:4173/api/tools/python`.
+- **Built-in Default Tools**:
+  - `get_current_time` – Current date, time, weekday, and IANA timezone.
+  - `calculate` – Safe mathematical expression evaluator.
+  - `web_search_google_jina` – Web & news search (supports optional Serper.dev or Jina Search API keys, with Wikipedia/Wikinews fallback).
+  - `read_webpage` – Fetches and converts web pages into clean Markdown/text (via Jina Reader, optional custom proxy, or direct fetch).
+  - `wikipedia` – Searches and retrieves Wikipedia articles in multiple languages.
+  - `graphhopper` – Route planning, multi-stop route optimization (VRP), and geocoding via GraphHopper (with optional OSM Nominatim fallback).
+  - Additional tool templates are available in the [`tools/`](tools/) directory (e.g., `web_search.json` for Tavily / SearXNG / Tagesschau).
+
+### 💾 Save, Load & Export
+- **Save & Load Chat (JSON)**: Save complete chat histories (messages, attachments, and model metadata) as JSON and reload them later to resume conversations without overwriting your active settings profile.
+- **Export as Markdown (`.md`)**: Download the full conversation as a clean Markdown file.
+- **Export as PDF**: Generates sharp, searchable vector PDFs via the browser's print dialog—preserving KaTeX formulas, syntax-highlighted code blocks, tables, thinking blocks, and attached images.
+
+### ⚙️ Settings Manager, Fine-Grained Parameters & Debugging
+- **Settings Manager & Multi-Settings Profiles**: Create, edit, delete, and organize multiple named parameter presets (e.g., *Standard*, *Coding*, *Creative*)—managed just like servers.
+  - **Quick Switcher**: Switch active settings profiles directly from a sidebar dropdown with a live parameter summary preview and a **Manage** button.
+  - **Individually Toggleable Ollama Parameters**: Enable only the parameters you want to override (`temperature`, `top_p`, `top_k`, `num_ctx` from `512` up to `2M` with fine-grained steps, `num_keep`, `num_predict`, `draft_num_predict`), custom **System Prompt**, **`keep_alive`** (`0` to unload immediately, presets from `1m` to `24h`, `-1` for unlimited, or custom durations), and maximum tool-calling iterations.
+  - **JSON Import & Export**: Export individual settings profiles or all profiles at once as JSON and import/merge them across devices.
+  - **Automatic Migration**: Existing single settings in `localStorage` are automatically migrated into an initial `Standard` profile.
+- **Debug Mode & Console**: Toggle debug logging and inspect raw Ollama API requests, responses, and errors in a dedicated Debug Window.
+- **PWA & Native Desktop Window**: Installable as a Progressive Web App (Service Worker + Web App Manifest) or launchable on Windows as a standalone, chromeless desktop window.
+
+---
+
+## 📋 Prerequisites
+
+- **[Ollama](https://ollama.com/)** running locally (`http://localhost:11434`) or on a reachable server, with at least one model pulled (e.g., `ollama pull llama3.2`).
+- **For Local Installation**: [Node.js](https://nodejs.org/) v20 or newer (`npm` included).
+- **For Local Python Tools** *(optional)*: Python 3 (`python`, `python3`, or `py -3` in `PATH`).
+- **For Docker Installation**: [Docker](https://www.docker.com/) (or Synology Container Manager / Podman).
+
+---
+
+## 🚀 Installation
+
+### Option 1: Local Installation
+
+#### 1. Clone the repository and install dependencies
+```bash
+git clone <your-repository-url>
+cd "Ollama Web Client"
+npm install
+```
+
+#### 2A. Run in Development Mode
+```bash
+npm run dev
+```
+The app will be available at `http://localhost:5173`.
+The Vite dev server automatically proxies `/ollama/*` to `http://127.0.0.1:11434` and exposes `/ollama-proxy` and `/api/tools/python`.
+
+#### 2B. Build and Run with the Lightweight Local Node Server
+```bash
+npm run build
+node server.mjs
+```
+The built app is served at `http://127.0.0.1:4173` with zero external runtime dependencies.
+
+**Optional Environment Variables for `server.mjs`:**
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `PORT` | `4173` | Port for the local HTTP server |
+| `HOST` | `127.0.0.1` | Bind address (`0.0.0.0` to allow LAN access) |
+| `OLLAMA_TARGET` | `http://127.0.0.1:11434` | Default Ollama target for the `/ollama/*` proxy |
+| `PYTHON_BIN` | Auto-detected | Path to a specific Python executable for Python tools |
+| `PYTHON_RUNNER_ALLOWED_ORIGINS` | Localhost & private LAN | Comma-separated extra CORS origins allowed to call `/api/tools/python` |
+| `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` | *(unset)* | Optional corporate proxy configuration for `/ollama-proxy` |
+
+#### 2C. Windows Standalone Desktop App Mode
+On Windows, you can launch the client in a chromeless Edge/Chrome app window (automatically building `dist/` on first run and starting `server.mjs` in the background):
+
+- **Direct launch**: Run `.\start-app.ps1` or double-click `Ollama Web Client.vbs` (windowless launcher).
+- **Create Desktop Shortcut**: Run the following in PowerShell to add an **Ollama Web Client** shortcut with its custom icon to your Desktop:
+  ```powershell
+  .\create-desktop-shortcut.ps1
+  ```
+
+---
+
+### Option 2: Docker Container
+
+The included multi-stage [`Dockerfile`](Dockerfile) builds the Vite application with `node:20-alpine` and serves the static production bundle via `nginx:alpine` on container port `80`.
+
+#### 1. Build the Docker Image
+```bash
+docker build -t ollama-web-client:latest .
+```
+
+If you are building behind a corporate HTTP(S) proxy, pass the optional build arguments (proxy credentials are only used during the build stage and are **not** included in the final Nginx image):
+```bash
+docker build \
+  --build-arg HTTP_PROXY="http://user:password@proxy.example.com:8080" \
+  --build-arg HTTPS_PROXY="http://user:password@proxy.example.com:8080" \
+  --build-arg NO_PROXY="localhost,127.0.0.1" \
+  --build-arg VERIFY_SSL="true" \
+  -t ollama-web-client:latest .
+```
+*(Set `VERIFY_SSL="false"` only if your corporate proxy performs SSL inspection with an untrusted certificate.)*
+
+#### 2. Run the Container
+```bash
+docker run -d \
+  --name ollama-web-client \
+  --restart unless-stopped \
+  -p 3135:80 \
+  ollama-web-client:latest
+```
+Open `http://localhost:3135` (or `http://<your-server-ip>:3135`) in your browser.
+
+#### Alternative: Docker Compose
+Create a `docker-compose.yml` file in the project root:
+```yaml
+services:
+  ollama-web-client:
+    build: .
+    container_name: ollama-web-client
+    restart: unless-stopped
+    ports:
+      - "3135:80"
+```
+Start the container with:
+```bash
+docker compose up -d --build
+```
+
+#### ⚠️ Important Notes for Docker Deployment
+
+1. **Ollama CORS Configuration (`OLLAMA_ORIGINS`)**:
+   The Docker image uses Nginx to serve static files directly to your browser without the Node.js `/ollama-proxy` backend. Because your browser connects directly to your Ollama server, make sure Ollama allows cross-origin requests from your web client's origin:
+   - **Linux / macOS**:
+     ```bash
+     OLLAMA_ORIGINS="*" ollama serve
+     ```
+   - **Windows (PowerShell)**:
+     ```powershell
+     [System.Environment]::SetEnvironmentVariable("OLLAMA_ORIGINS", "*", "User")
+     ```
+     *(Restart Ollama afterward. For stricter security, replace `*` with your exact URL, e.g. `http://localhost:3135`.)*
+
+2. **Using Python Tools with a Docker Deployment**:
+   - **JavaScript tools** run 100% client-side in your browser's Web Worker and work out of the box in Docker.
+   - **Python tools** require a local Python runtime. When accessing the UI from a Docker container or NAS, the app automatically falls back to `http://127.0.0.1:4173/api/tools/python`. Simply run `node server.mjs` (or `start-app.ps1`) on your local machine to enable Python tools. You can also configure a custom runner URL in the browser console via:
+     ```js
+     localStorage.setItem('ollama_python_runner_url', 'http://127.0.0.1:4173');
+     ```
+
+---
+
+## 📁 Project Structure
+
+```text
+.
+├── index.html                   # Main HTML layout & dialogs
+├── server.mjs                   # Zero-dependency local production server + proxies
+├── ollamaProxy.mjs              # Dynamic CORS & corporate HTTP(S) proxy for remote Ollama
+├── pythonRunner.mjs             # Local Python tool execution endpoint (/api/tools/python)
+├── vite.config.js               # Vite build config, dev proxy & pdfjs asset plugin
+├── Dockerfile                   # Multi-stage Docker build (Node 20 -> Nginx Alpine)
+├── nginx.conf                   # Nginx SPA & caching configuration
+├── start-app.ps1                # Windows desktop app launcher (Edge/Chrome --app)
+├── Ollama Web Client.vbs        # Windowless Windows launcher
+├── create-desktop-shortcut.ps1  # Windows Desktop shortcut generator
+├── public/
+│   ├── manifest.webmanifest     # PWA manifest
+│   ├── sw.js                    # Service Worker (Network-First)
+│   └── icons/                   # App icons (SVG, PNG, ICO)
+├── src/
+│   ├── main.js                  # Core app state, chat loop, tool calling & UI logic
+│   ├── ollama.js                # Ollama REST API client with streaming support
+│   ├── markdown.js              # Marked + DOMPurify + highlight.js + KaTeX renderer
+│   ├── files.js                 # Image, text & PDF attachment processing (pdfjs-dist)
+│   ├── crop.js                  # Interactive screenshot crop dialog
+│   ├── pdfExport.js             # Vector PDF export via browser print layout
+│   ├── toolStorage.js           # Tool persistence, validation & JSON import/export
+│   ├── toolSandbox.js           # Isolated Web Worker (JS) & Python tool execution
+│   ├── toolManagerUi.js         # Tool Manager & visual Tool Editor UI
+│   ├── serverStorage.js         # Server profile persistence, migration & JSON import/export
+│   ├── serverManagerUi.js       # Server Manager, live status tester & Server Editor UI
+│   ├── settingsStorage.js       # Settings profile persistence, migration & JSON import/export
+│   ├── settingsManagerUi.js     # Settings Manager & Settings Profile Editor UI
+│   ├── i18n.js                  # English & German translations
+│   └── style.css                # Styling & print/PDF export styles
+└── tools/                       # Pre-packaged JSON tool definitions
+```
+
+---
+
+## 🛠️ Tech Stack
+
+- **[Vite](https://vitejs.dev/)** – Fast build tool and dev server
+- **[marked](https://marked.js.org/)** & **[DOMPurify](https://github.com/cure53/DOMPurify)** – Safe Markdown rendering
+- **[highlight.js](https://highlightjs.org/)** – Code syntax highlighting
+- **[KaTeX](https://katex.org/)** – Fast LaTeX math typesetting
+- **[pdf.js (`pdfjs-dist`)](https://mozilla.github.io/pdf.js/)** – Client-side PDF text extraction
+- **Vanilla JavaScript (ES Modules)** & **CSS** – No heavy frontend framework overhead

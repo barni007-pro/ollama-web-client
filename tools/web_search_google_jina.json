@@ -1,0 +1,31 @@
+{
+  "id": "web_search_google_jina_v1",
+  "version": 1,
+  "enabled": true,
+  "timeoutMs": 60000,
+  "systemHint": "Nutze das Tool web_search_google_jina für aktuelle Google-/Web-Suchen und Nachrichten.",
+  "schema": {
+    "type": "function",
+    "function": {
+      "name": "web_search_google_jina",
+      "description": "Alternative Web- und Nachrichtensuche (unterstützt Serper.dev/Google, Jina Search und Wikipedia als Fallback).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Der Suchbegriff oder die Suchanfrage."
+          },
+          "max_results": {
+            "type": "number",
+            "description": "Maximale Anzahl Ergebnisse (Standard: 5, max. 10)."
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    }
+  },
+  "script": "// === Alternative Web-Suche: Provider nach Wahl konfigurieren ===\n// 1) Serper.dev (echte Google-Suche + News, 2.500 freie Suchen unter https://serper.dev):\nconst SERPER_API_KEY = '';\n// 2) Jina Search (LLM-optimierte Suche, kostenloser Key unter https://jina.ai):\nconst JINA_API_KEY = '';\n\nconst rawQuery = String(args?.query ?? '').trim();\nif (!rawQuery) {\n  return { error: 'Kein Suchbegriff angegeben.' };\n}\n\nconst maxResults = Math.max(1, Math.min(10, Number(args?.max_results) || 5));\nconst output = [];\nlet lastError = 'Keine Treffer gefunden.';\n\n// --- Option A: Serper.dev (Google Web + News, CORS-fähig) ---\nif (SERPER_API_KEY) {\n  try {\n    const res = await fetch('https://google.serper.dev/search', {\n      method: 'POST',\n      headers: {\n        'Content-Type': 'application/json',\n        'X-API-KEY': SERPER_API_KEY,\n      },\n      body: JSON.stringify({\n        q: rawQuery,\n        gl: 'de',\n        hl: 'de',\n        num: maxResults,\n      }),\n    });\n    if (!res.ok) throw new Error('Serper HTTP ' + res.status);\n    const data = await res.json();\n\n    if (data.answerBox?.answer || data.answerBox?.snippet) {\n      output.push({\n        type: 'answer',\n        title: data.answerBox.title || 'Direktantwort',\n        href: data.answerBox.link || '',\n        text: data.answerBox.answer || data.answerBox.snippet,\n      });\n    }\n    for (const r of (data.organic || []).slice(0, maxResults)) {\n      output.push({\n        type: 'web',\n        date: r.date || '',\n        title: r.title || '',\n        href: r.link || '',\n        text: r.snippet || '',\n      });\n    }\n    if (output.length > 0) return output;\n  } catch (err) {\n    lastError = 'Serper: ' + (err.message || String(err));\n  }\n}\n\n// --- Option B: Jina Search (s.jina.ai, CORS-fähig) ---\nif (JINA_API_KEY) {\n  try {\n    const res = await fetch('https://s.jina.ai/' + encodeURIComponent(rawQuery), {\n      headers: {\n        Accept: 'application/json',\n        Authorization: `Bearer ${JINA_API_KEY}`,\n      },\n    });\n    if (!res.ok) throw new Error('Jina Search HTTP ' + res.status);\n    const data = await res.json();\n    const items = Array.isArray(data.data) ? data.data : [];\n    for (const r of items.slice(0, maxResults)) {\n      output.push({\n        type: 'web',\n        title: r.title || '',\n        href: r.url || '',\n        text: r.description || String(r.content || '').slice(0, 500),\n      });\n    }\n    if (output.length > 0) return output;\n  } catch (err) {\n    lastError = 'Jina Search: ' + (err.message || String(err));\n  }\n}\n\n// --- Fallback ohne API-Key: Wikipedia DE/EN + Wikinews DE ---\nconst stripHtml = (html) =>\n  String(html || '').replace(/<[^>]+>/g, '').replace(/&quot;/g, '\"').replace(/&amp;/g, '&').trim();\n\nfor (const [host, type] of [\n  ['de.wikinews.org', 'news'],\n  ['de.wikipedia.org', 'wikipedia'],\n  ['en.wikipedia.org', 'wikipedia'],\n]) {\n  if (output.length >= maxResults) break;\n  try {\n    const url = `https://${host}/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(rawQuery)}&srlimit=${maxResults}&utf8=1&format=json&origin=*`;\n    const res = await fetch(url);\n    if (!res.ok) continue;\n    const data = await res.json();\n    for (const r of data?.query?.search || []) {\n      output.push({\n        type,\n        title: r.title || '',\n        href: `https://${host}/wiki/${encodeURIComponent(String(r.title || '').replace(/ /g, '_'))}`,\n        text: stripHtml(r.snippet),\n      });\n    }\n  } catch (err) {\n    lastError = `${host}: ` + (err.message || String(err));\n  }\n}\n\nif (output.length === 0) {\n  return { error: `Keine Treffer. Letzter Fehler: ${lastError}` };\n}\n\nreturn output.slice(0, maxResults);"
+}

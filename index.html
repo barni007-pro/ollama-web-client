@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ollama Web Client</title>
+  <meta name="theme-color" content="#0f1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Ollama" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- Seitenleiste -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <h1>🦙 Ollama Web Client</h1>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-title-row">
+          <label for="server-select" data-i18n="sidebar.server">Server</label>
+          <div class="section-title-actions">
+            <button type="button" id="connect-btn" class="btn btn-small btn-ghost" title="Verbindung neu prüfen" data-i18n-title="sidebar.reconnectTitle">⟳</button>
+            <button type="button" id="servers-btn" class="btn btn-small btn-ghost" title="Server verwalten" data-i18n="sidebar.manageServers" data-i18n-title="sidebar.manageServersTitle">⚙️ Verwalten</button>
+          </div>
+        </div>
+        <select id="server-select" class="server-select">
+          <option value="" data-i18n="sidebar.noServerOption">-- Kein Server konfiguriert --</option>
+        </select>
+        <div id="server-url-preview" class="server-url-preview"></div>
+        <div id="connection-status" class="status status-offline" data-i18n="status.offline">Nicht verbunden</div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-title-row">
+          <label for="model-select" data-i18n="sidebar.model">Modell</label>
+          <button id="refresh-models-btn" class="btn btn-small btn-ghost" title="Modelle neu laden" data-i18n-title="sidebar.refreshModelsTitle">⟳</button>
+        </div>
+        <select id="model-select" class="model-select">
+          <option value="" data-i18n="sidebar.noModelOption">-- Kein Modell gewählt --</option>
+        </select>
+        <div id="model-info" class="model-info"></div>
+        <div id="capabilities-chips" class="capabilities-chips"></div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-title-row">
+          <label for="settings-select" data-i18n="sidebar.settings">Einstellungen</label>
+          <div class="section-title-actions">
+            <button type="button" id="settings-btn" class="btn btn-small btn-ghost" title="Einstellungen verwalten" data-i18n="sidebar.manageSettings" data-i18n-title="sidebar.manageSettingsTitle">⚙️ Verwalten</button>
+          </div>
+        </div>
+        <select id="settings-select" class="settings-select">
+          <option value="" data-i18n="sidebar.noSettingsOption">-- Keine Einstellungen konfiguriert --</option>
+        </select>
+        <div id="settings-preview" class="server-url-preview"></div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-title-row">
+          <label class="checkbox-row tools-section-toggle" title="Tools insgesamt ein-/ausschalten" data-i18n-title="sidebar.toolsToggleTitle">
+            <input type="checkbox" id="tools-enabled" checked />
+            <span data-i18n="sidebar.toolsToggle">Tools</span>
+          </label>
+          <div class="section-title-actions">
+            <button type="button" id="tools-btn" class="btn btn-small btn-ghost" title="Tools verwalten" data-i18n="sidebar.toolsBtn" data-i18n-title="sidebar.toolsManageTitle">⚙️ Verwalten</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="thinking-row" class="sidebar-section" hidden>
+        <div class="section-title-row">
+          <label class="checkbox-row tools-section-toggle">
+            <input type="checkbox" id="enable-thinking" />
+            <span>Thinking</span>
+          </label>
+        </div>
+        <select id="setting-thinking" class="thinking-select" disabled></select>
+      </div>
+
+      <div class="sidebar-section sidebar-footer">
+        <div class="sidebar-footer-group">
+          <div class="section-title-row">
+            <label for="setting-language" data-i18n="settings.language">Sprache</label>
+          </div>
+          <select id="setting-language">
+            <option value="de">Deutsch</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+        <div class="section-title-row">
+          <label class="checkbox-row tools-section-toggle" title="Debug-Modus ein-/ausschalten" data-i18n-title="sidebar.debugToggleTitle">
+            <input type="checkbox" id="debug-enabled" />
+            <span data-i18n="sidebar.debugToggle">Debug-Modus</span>
+          </label>
+          <div class="section-title-actions">
+            <button type="button" id="debug-btn" class="btn btn-small btn-ghost" title="Debug-Fenster öffnen" data-i18n="sidebar.debugBtn" data-i18n-title="sidebar.debugBtnTitle">🐞 Öffnen</button>
+          </div>
+        </div>
+        <div class="section-title-row">
+          <span class="sidebar-section-label" data-i18n="sidebar.processesLabel">Prozesse</span>
+          <div class="section-title-actions">
+            <button type="button" id="processes-btn" class="btn btn-small btn-ghost" title="Laufende Prozesse anzeigen" data-i18n="sidebar.processesBtn" data-i18n-title="sidebar.processesBtnTitle">📊 Anzeigen</button>
+          </div>
+        </div>
+        <div class="sidebar-app-version">
+          <span data-i18n="settings.appVersion">App-Version</span>: <span id="app-version-value">1.4.0</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Hauptbereich -->
+    <main class="main">
+      <header class="chat-header">
+        <div class="chat-title">
+          <button type="button" id="toggle-sidebar-btn" class="btn btn-ghost composer-icon-btn" title="Seitenleiste einklappen" aria-label="Seitenleiste einklappen" aria-controls="sidebar" aria-expanded="true">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="18" height="18" x="3" y="3" rx="2"/>
+              <path d="M9 3v18"/>
+            </svg>
+          </button>
+          <button type="button" id="new-chat-btn" class="btn btn-primary header-primary-btn" title="Neuer Chat" data-i18n="header.newChat" data-i18n-title="header.newChatTitle">+ Neuer Chat</button>
+          <button type="button" id="save-chat-btn" class="btn btn-ghost composer-icon-btn" title="Chat-Verlauf als JSON speichern (zum späteren Weiterführen)" aria-label="Chat-Verlauf als JSON speichern" data-i18n-title="header.saveTitle" data-i18n-aria-label="header.saveAria">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/>
+              <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/>
+              <path d="M7 3v4a1 1 0 0 0 1 1h7"/>
+            </svg>
+          </button>
+          <button type="button" id="load-chat-btn" class="btn btn-ghost composer-icon-btn" title="Gespeicherten Chat-Verlauf (JSON) laden" aria-label="Gespeicherten Chat-Verlauf laden" data-i18n-title="header.loadTitle" data-i18n-aria-label="header.loadAria">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>
+            </svg>
+          </button>
+          <input type="file" id="load-chat-input" accept=".json,application/json" hidden />
+          <span id="current-model-label">Kein Modell gewählt</span>
+          <span id="chat-state" class="chat-state"></span>
+        </div>
+        <div class="chat-header-actions">
+          <button type="button" id="export-chat-btn" class="btn btn-ghost composer-icon-btn" title="Chat als Markdown exportieren" aria-label="Chat als Markdown exportieren" data-i18n-title="header.exportMdTitle" data-i18n-aria-label="header.exportMdAria">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="4" width="20" height="16" rx="2"/>
+              <path d="M6 15V9l3 3 3-3v6"/>
+              <path d="M17 9v6"/>
+              <path d="m15 13 2 2 2-2"/>
+            </svg>
+          </button>
+          <button type="button" id="export-pdf-btn" class="btn btn-ghost composer-icon-btn" title="Chat als PDF exportieren (über Druckdialog als PDF speichern)" aria-label="Chat als PDF exportieren" data-i18n-title="header.exportPdfTitle" data-i18n-aria-label="header.exportPdfAria">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <path d="M14 2v6h6"/>
+              <text x="12" y="17.5" text-anchor="middle" fill="currentColor" stroke="none" font-family="system-ui, -apple-system, sans-serif" font-size="6.5" font-weight="700" letter-spacing="0.2">PDF</text>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div id="messages" class="messages">
+        <div class="welcome" id="welcome">
+          <h2 data-i18n="welcome.title">Willkommen beim Ollama Web Client</h2>
+          <p data-i18n="welcome.subtitle">Verbinde dich mit deinem Ollama-Server und wähle ein Modell aus, um zu chatten.</p>
+          <div class="support-card">
+            <h3 data-i18n="support.title">☕ Unterstützung</h3>
+            <p data-i18n="support.text1">Gefällt dir Ollama Web Client? Die App ist komplett kostenlos und Open Source.</p>
+            <p data-i18n="support.text2">Wenn du meine Arbeit an diesem Projekt unterstützen möchtest, freue ich mich sehr über eine kleine Spende via PayPal.</p>
+            <a
+              class="support-btn"
+              href="https://www.paypal.com/donate/?business=r.barnstorf%40online.de&amp;currency_code=EUR"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="support.donateBtn"
+            >Jetzt via PayPal spenden</a>
+            <div class="support-recipient">
+              <span data-i18n="support.recipient">Empfänger:</span>
+              <code class="support-email">r.barnstorf@online.de</code>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="composer">
+        <div id="attachments-bar" class="attachments-bar" hidden></div>
+        <div class="composer-row">
+          <button type="button" id="attach-btn" class="btn btn-ghost composer-icon-btn" title="Dateien anhängen (Bilder, Text, XML, JSON, CSV, LOG, PDF)" aria-label="Dateien anhängen" data-i18n-title="composer.attachTitle" data-i18n-aria-label="composer.attachAria">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+            </svg>
+          </button>
+          <button type="button" id="screenshot-btn" class="btn btn-ghost composer-icon-btn" title="Screenshot aufnehmen &amp; frei zuschneiden" aria-label="Screenshot aufnehmen" data-i18n-title="composer.screenshotTitle" data-i18n-aria-label="composer.screenshotAria">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+              <circle cx="12" cy="13" r="3"/>
+            </svg>
+          </button>
+          <input type="file" id="file-input" multiple hidden
+                 accept=".txt,.md,.xml,.json,.csv,.log,.yml,.yaml,.html,.css,.js,.ts,.py,.sql,.pdf,image/png,image/jpeg,image/gif,image/webp,image/bmp" />
+          <textarea id="prompt-input" rows="1" placeholder="Nachricht eingeben… (Enter = senden, Shift+Enter = neue Zeile)" data-i18n-placeholder="composer.promptPlaceholder"></textarea>
+          <button type="button" id="send-btn" class="btn btn-primary composer-icon-btn" title="Senden" aria-label="Senden" data-i18n-title="composer.sendTitle" data-i18n-aria-label="composer.sendAria">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m22 2-7 20-4-9-9-4Z"/>
+              <path d="M22 2 11 13"/>
+            </svg>
+          </button>
+          <button type="button" id="stop-btn" class="btn btn-danger composer-icon-btn" title="Stoppen" aria-label="Stoppen" data-i18n-title="composer.stopTitle" data-i18n-aria-label="composer.stopAria" hidden>
+            <svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="6" y="6" width="12" height="12" rx="2.5"/>
+            </svg>
+          </button>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Einstellungs-Manager & Einstellungs-Editor -->
+  <dialog id="settings-dialog" class="servers-dialog settings-manager-dialog">
+    <!-- Listenansicht -->
+    <div id="settings-list-view" class="tools-view">
+      <div class="tools-header">
+        <h2 data-i18n="settingsManager.title">⚙️ Einstellungs-Manager</h2>
+        <div class="tools-header-actions">
+          <button type="button" id="settings-new-btn" class="btn btn-small btn-primary" data-i18n="settingsManager.newBtn">+ Neue Einstellung</button>
+          <button type="button" id="settings-import-btn" class="btn btn-small btn-ghost" data-i18n="settingsManager.importBtn">JSON importieren</button>
+          <button type="button" id="settings-export-all-btn" class="btn btn-small btn-ghost" data-i18n="settingsManager.exportAllBtn">Alle exportieren</button>
+          <button type="button" id="settings-close-btn" class="btn btn-small btn-ghost" data-i18n="settingsManager.close">Schließen</button>
+          <input type="file" id="settings-import-input" accept=".json,application/json" hidden />
+        </div>
+      </div>
+      <div id="settings-list" class="tools-list"></div>
+    </div>
+
+    <!-- Editor-Ansicht -->
+    <form id="settings-editor-form" class="tools-view settings-editor-form" hidden novalidate>
+      <div class="tools-header">
+        <div class="tools-editor-title-group">
+          <button type="button" id="settings-editor-back-btn" class="btn btn-small btn-ghost" data-i18n="settingsManager.backToList">← Zurück</button>
+          <h2 id="settings-editor-title" data-i18n="settingsManager.editorTitleNew">Neue Einstellung erstellen</h2>
+        </div>
+        <button type="button" id="settings-editor-close-btn" class="btn btn-small btn-ghost" data-i18n="settingsManager.close">Schließen</button>
+      </div>
+
+      <div class="tool-editor-body settings-editor-body">
+        <div class="tool-field">
+          <label for="setting-profile-name" data-i18n="settingsManager.fieldName">Name</label>
+          <input type="text" id="setting-profile-name" placeholder="z. B. Standard, Coding oder Kreativ" data-i18n-placeholder="settingsManager.fieldNamePlaceholder" autocomplete="off" />
+        </div>
+
+        <div class="param-row">
+          <label class="checkbox-row">
+            <input type="checkbox" id="enable-temperature" /> temperature
+          </label>
+          <input type="range" id="setting-temperature" min="0" max="2" step="0.1" value="0.7" disabled />
+          <span id="temperature-value" class="range-value">0.7</span>
+        </div>
+
+        <div class="param-row">
+          <label class="checkbox-row">
+            <input type="checkbox" id="enable-top-p" /> top_p
+          </label>
+          <input type="number" id="setting-top-p" min="0" max="1" step="0.05" value="0.9" disabled />
+        </div>
+
+        <div class="param-row">
+          <label class="checkbox-row">
+            <input type="checkbox" id="enable-top-k" /> top_k
+          </label>
+          <input type="number" id="setting-top-k" min="0" value="40" disabled />
+        </div>
+
+        <div class="param-row">
+          <label class="checkbox-row">
+            <input type="checkbox" id="enable-num-ctx" /> num_ctx
+          </label>
+          <select id="setting-num-ctx" disabled></select>
+        </div>
+        <small class="hint" data-i18n="settings.numCtxHint">num_ctx: Kontextfenster. Höher = mehr Verlauf, braucht mehr RAM/VRAM.</small>
+
+        <div class="param-row">
+          <label class="checkbox-row">
+            <input type="checkbox" id="enable-num-keep" /> num_keep
+          </label>
+          <input type="number" id="setting-num-keep" min="0" value="0" disabled />
+        </div>
+
+        <div class="param-row">
+          <label class="checkbox-row">
+            <input type="checkbox" id="enable-max-tokens" /> <span data-i18n="settings.maxTokens">num_predict (Max Tokens)</span>
+          </label>
+          <input type="number" id="setting-max-tokens" min="0" value="0" disabled />
+        </div>
+
+        <div class="param-row">
+          <label class="checkbox-row">
+            <input type="checkbox" id="enable-draft-num-predict" /> draft_num_predict
+          </label>
+          <input type="number" id="setting-draft-num-predict" min="0" value="0" disabled />
+        </div>
+
+        <div class="tool-field">
+          <label for="setting-system-prompt" data-i18n="settings.systemPrompt">System-Prompt</label>
+          <textarea id="setting-system-prompt" rows="3" placeholder="Optional: System-Anweisung für das Modell" data-i18n-placeholder="settings.systemPromptPlaceholder"></textarea>
+        </div>
+
+        <div class="param-row">
+          <label class="checkbox-row">
+            <input type="checkbox" id="setting-keep-alive" checked />
+            <span data-i18n="settings.keepAlive">Modell aktiv halten</span>
+          </label>
+          <select id="setting-keep-alive-duration">
+            <option value="1m" data-i18n="settings.keepAlive1m">1 Minute (1m)</option>
+            <option value="5m" selected data-i18n="settings.keepAlive5m">5 Minuten (5m)</option>
+            <option value="15m" data-i18n="settings.keepAlive15m">15 Minuten (15m)</option>
+            <option value="30m" data-i18n="settings.keepAlive30m">30 Minuten (30m)</option>
+            <option value="1h" data-i18n="settings.keepAlive1h">1 Stunde (1h)</option>
+            <option value="12h" data-i18n="settings.keepAlive12h">12 Stunden (12h)</option>
+            <option value="24h" data-i18n="settings.keepAlive24h">24 Stunden (24h)</option>
+            <option value="-1" data-i18n="settings.keepAliveUnlimited">Unbegrenzt (-1)</option>
+            <option value="custom" data-i18n="settings.keepAliveCustom">Eigene Zeit…</option>
+          </select>
+          <input type="text" id="setting-keep-alive-custom" placeholder="z. B. 45s, 2h, 300" data-i18n-placeholder="settings.keepAliveCustomPlaceholder" hidden />
+        </div>
+        <small class="hint" data-i18n="settings.keepAliveHint">keep_alive: Aus = sofort entladen (0). An = gewählte Haltezeit oder eigene Angabe (z. B. 30s, 2h, 300 Sek.).</small>
+
+        <div class="param-row">
+          <label for="setting-max-tool-iterations" class="param-label" data-i18n="settings.maxToolIterations">Max. Tool-Aufrufe</label>
+          <input type="number" id="setting-max-tool-iterations" min="1" max="100" step="1" value="20" />
+        </div>
+        <small class="hint" data-i18n="settings.maxToolIterationsHint">Maximale Anzahl von Tool-Calling-Durchläufen pro Nachricht (Standard: 20).</small>
+
+        <div id="settings-editor-error" class="tool-editor-error" hidden></div>
+      </div>
+
+      <div class="tool-editor-footer">
+        <button type="button" id="settings-editor-cancel-btn" class="btn btn-ghost" data-i18n="settingsManager.cancel">Abbrechen</button>
+        <button type="submit" id="settings-editor-save-btn" class="btn btn-primary" data-i18n="settingsManager.save">Einstellung speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Debug-Panel -->
+  <dialog id="debug-dialog" class="debug-dialog">
+    <div class="debug-header">
+      <h2 data-i18n="debug.title">🐞 Debug-Ausgabe</h2>
+      <div class="debug-actions">
+        <button id="debug-clear-btn" class="btn btn-small btn-ghost" data-i18n="debug.clear">Leeren</button>
+        <button id="debug-close-btn" class="btn btn-small btn-ghost" data-i18n="debug.close">Schließen</button>
+      </div>
+    </div>
+    <div id="debug-log" class="debug-log"></div>
+  </dialog>
+
+  <!-- Prozessanzeige (/api/ps) -->
+  <dialog id="processes-dialog" class="processes-dialog">
+    <div class="processes-header">
+      <div class="processes-title-group">
+        <h2 data-i18n="processes.title">📊 Laufende Prozesse</h2>
+        <span id="processes-status" class="processes-status" data-i18n="processes.polling">Polling alle 5 Sekunden</span>
+      </div>
+      <div class="processes-actions">
+        <button type="button" id="processes-refresh-btn" class="btn btn-small btn-ghost" title="Jetzt aktualisieren" data-i18n="processes.refresh" data-i18n-title="processes.refreshTitle">⟳ Aktualisieren</button>
+        <button type="button" id="processes-close-btn" class="btn btn-small btn-ghost" data-i18n="processes.close">Schließen</button>
+      </div>
+    </div>
+    <div class="processes-body">
+      <div class="processes-table-wrap">
+        <table class="processes-table">
+          <thead>
+            <tr>
+              <th data-i18n="processes.colModel">Modell</th>
+              <th data-i18n="processes.colParams">Parameter / Quant.</th>
+              <th data-i18n="processes.colSize">Größe</th>
+              <th data-i18n="processes.colVram">VRAM / Prozessor</th>
+              <th data-i18n="processes.colContext">Kontext</th>
+              <th data-i18n="processes.colExpires">Läuft ab</th>
+            </tr>
+          </thead>
+          <tbody id="processes-tbody">
+            <tr>
+              <td colspan="6" class="processes-empty" data-i18n="processes.loading">Lade Daten…</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Zuschneide-Dialog für Screenshots -->
+  <dialog id="crop-dialog" class="crop-dialog">
+    <div class="crop-header">
+      <div class="crop-title-group">
+        <h2 data-i18n="crop.title">✂️ Screenshot zuschneiden</h2>
+        <span id="crop-info" class="crop-info" data-i18n="crop.hint">Bereich mit der Maus aufziehen</span>
+      </div>
+      <div class="crop-actions">
+        <button type="button" id="crop-cancel-btn" class="btn btn-small btn-ghost" data-i18n="crop.cancel">Abbrechen</button>
+        <button type="button" id="crop-full-btn" class="btn btn-small btn-ghost" data-i18n="crop.fullImage">Gesamtes Bild</button>
+        <button type="button" id="crop-confirm-btn" class="btn btn-small btn-primary" disabled data-i18n="crop.confirm">Auswahl übernehmen</button>
+      </div>
+    </div>
+    <div class="crop-stage">
+      <div id="crop-image-wrap" class="crop-image-wrap">
+        <img id="crop-image" class="crop-image" alt="Screenshot-Vorschau" data-i18n-alt="crop.previewAlt" draggable="false" />
+        <div id="crop-selection" class="crop-selection" hidden></div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Tool-Manager & Tool-Editor -->
+  <dialog id="tools-dialog" class="tools-dialog">
+    <!-- Listenansicht -->
+    <div id="tools-list-view" class="tools-view">
+      <div class="tools-header">
+        <h2 data-i18n="tools.title">🛠️ Tool-Manager</h2>
+        <div class="tools-header-actions">
+          <button type="button" id="tools-new-btn" class="btn btn-small btn-primary" data-i18n="tools.newBtn">+ Neues Tool</button>
+          <button type="button" id="tools-import-btn" class="btn btn-small btn-ghost" data-i18n="tools.importBtn">JSON importieren</button>
+          <button type="button" id="tools-export-all-btn" class="btn btn-small btn-ghost" data-i18n="tools.exportAllBtn">Alle exportieren</button>
+          <button type="button" id="tools-reset-btn" class="btn btn-small btn-ghost" title="Alle Standard-Tools wiederherstellen" data-i18n="tools.resetBtn" data-i18n-title="tools.resetTitle">↺ Zurücksetzen</button>
+          <button type="button" id="tools-close-btn" class="btn btn-small btn-ghost" data-i18n="tools.close">Schließen</button>
+          <input type="file" id="tools-import-input" accept=".json,application/json" hidden />
+        </div>
+      </div>
+      <div id="tools-list" class="tools-list"></div>
+    </div>
+
+    <!-- Editor-Ansicht -->
+    <form id="tool-editor-form" class="tools-view tool-editor-form" hidden novalidate>
+      <div class="tools-header">
+        <div class="tools-editor-title-group">
+          <button type="button" id="tool-editor-back-btn" class="btn btn-small btn-ghost" data-i18n="tools.backToList">← Zurück</button>
+          <h2 id="tool-editor-title" data-i18n="tools.editorTitleNew">Neues Tool erstellen</h2>
+        </div>
+        <button type="button" id="tool-editor-close-btn" class="btn btn-small btn-ghost" data-i18n="tools.close">Schließen</button>
+      </div>
+
+      <div class="tool-editor-body">
+        <div class="tool-editor-grid">
+          <div class="tool-field">
+            <label for="tool-name" data-i18n="tools.fieldName">Tool-Name (snake_case)</label>
+            <input type="text" id="tool-name" placeholder="z. B. get_weather" data-i18n-placeholder="tools.fieldNamePlaceholder" autocomplete="off" />
+            <small class="hint" data-i18n="tools.fieldNameHint">Nur Buchstaben, Ziffern, Unterstrich und Bindestrich ([a-zA-Z0-9_-]).</small>
+          </div>
+          <div class="tool-field tool-field-runtime">
+            <label for="tool-runtime" data-i18n="tools.fieldRuntime">Sprache / Laufzeit</label>
+            <select id="tool-runtime">
+              <option value="javascript" data-i18n="tools.runtimeJavascript">JavaScript (Web Worker)</option>
+              <option value="python" data-i18n="tools.runtimePython">Python (Lokal)</option>
+            </select>
+          </div>
+          <div class="tool-field tool-field-timeout">
+            <label for="tool-timeout" data-i18n="tools.fieldTimeout">Timeout (ms)</label>
+            <input type="number" id="tool-timeout" min="100" max="120000" step="100" value="5000" />
+          </div>
+        </div>
+
+        <div class="tool-field">
+          <label for="tool-description" data-i18n="tools.fieldDescription">Beschreibung (für das LLM)</label>
+          <textarea id="tool-description" rows="2" placeholder="Wann und wofür soll das Modell dieses Tool aufrufen?" data-i18n-placeholder="tools.fieldDescriptionPlaceholder"></textarea>
+        </div>
+
+        <div class="tool-field">
+          <label for="tool-system-hint" data-i18n="tools.fieldSystemHint">System-Prompt-Hinweis (optional)</label>
+          <textarea id="tool-system-hint" rows="2" placeholder="Optionaler Hinweis, der bei aktivem Tool an den System-Prompt angehängt wird." data-i18n-placeholder="tools.fieldSystemHintPlaceholder"></textarea>
+        </div>
+
+        <div class="tool-params-section">
+          <div class="tool-params-header">
+            <label data-i18n="tools.paramsTitle">Parameter-Builder</label>
+            <button type="button" id="tool-add-param-btn" class="btn btn-small btn-ghost" data-i18n="tools.addParamBtn">+ Parameter hinzufügen</button>
+          </div>
+          <div id="tool-params-list" class="tool-params-list"></div>
+        </div>
+
+        <div class="tool-field">
+          <label for="tool-script" id="tool-script-label" data-i18n="tools.fieldScript">JavaScript-Code (läuft isoliert im Web Worker)</label>
+          <div class="code-editor-wrap" id="tool-script-wrap">
+            <pre id="tool-script-pre" class="code-editor-highlight" aria-hidden="true"><code id="tool-script-highlight" class="hljs language-javascript"></code></pre>
+            <textarea id="tool-script" class="tool-code-editor code-editor-input" rows="10" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+          </div>
+          <small class="hint" id="tool-script-hint" data-i18n="tools.scriptHint">Zugriff auf Parameter über das Objekt `args`. Ergebnis per `return` zurückgeben (`await fetch(...)` möglich).</small>
+        </div>
+
+        <div class="tool-test-section">
+          <div class="tool-test-header">
+            <span class="tool-test-title" data-i18n="tools.testTitle">Tool testen (Sandbox)</span>
+            <button type="button" id="tool-test-run-btn" class="btn btn-small btn-ghost" data-i18n="tools.testRunBtn">▶ Tool testen</button>
+          </div>
+          <div id="tool-test-fields" class="tool-test-fields" hidden></div>
+          <label for="tool-test-args" class="tool-sub-label" data-i18n="tools.testArgsLabel">Test-Argumente (JSON)</label>
+          <textarea id="tool-test-args" class="tool-code-editor tool-test-args" rows="4" spellcheck="false">{}</textarea>
+          <div id="tool-test-output" class="tool-test-output" hidden></div>
+        </div>
+
+        <div id="tool-editor-error" class="tool-editor-error" hidden></div>
+      </div>
+
+      <div class="tool-editor-footer">
+        <button type="button" id="tool-editor-cancel-btn" class="btn btn-ghost" data-i18n="tools.cancel">Abbrechen</button>
+        <button type="submit" id="tool-editor-save-btn" class="btn btn-primary" data-i18n="tools.save">Tool speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Server-Manager & Server-Editor -->
+  <dialog id="servers-dialog" class="servers-dialog">
+    <!-- Listenansicht -->
+    <div id="servers-list-view" class="tools-view">
+      <div class="tools-header">
+        <h2 data-i18n="servers.title">🖥️ Server-Manager</h2>
+        <div class="tools-header-actions">
+          <button type="button" id="servers-new-btn" class="btn btn-small btn-primary" data-i18n="servers.newBtn">+ Neuer Server</button>
+          <button type="button" id="servers-test-all-btn" class="btn btn-small btn-ghost" data-i18n="servers.testAllBtn">⚡ Alle testen</button>
+          <button type="button" id="servers-import-btn" class="btn btn-small btn-ghost" data-i18n="servers.importBtn">JSON importieren</button>
+          <button type="button" id="servers-export-all-btn" class="btn btn-small btn-ghost" data-i18n="servers.exportAllBtn">Alle exportieren</button>
+          <button type="button" id="servers-close-btn" class="btn btn-small btn-ghost" data-i18n="servers.close">Schließen</button>
+          <input type="file" id="servers-import-input" accept=".json,application/json" hidden />
+        </div>
+      </div>
+      <div id="servers-list" class="tools-list"></div>
+    </div>
+
+    <!-- Editor-Ansicht -->
+    <form id="server-editor-form" class="tools-view server-editor-form" hidden novalidate>
+      <div class="tools-header">
+        <div class="tools-editor-title-group">
+          <button type="button" id="server-editor-back-btn" class="btn btn-small btn-ghost" data-i18n="servers.backToList">← Zurück</button>
+          <h2 id="server-editor-title" data-i18n="servers.editorTitleNew">Neuen Server hinzufügen</h2>
+        </div>
+        <button type="button" id="server-editor-close-btn" class="btn btn-small btn-ghost" data-i18n="servers.close">Schließen</button>
+      </div>
+
+      <div class="tool-editor-body">
+        <div class="tool-field">
+          <label for="server-name-input" data-i18n="servers.fieldName">Name</label>
+          <input type="text" id="server-name-input" placeholder="z. B. Lokal (Ollama) oder Workstation" data-i18n-placeholder="servers.fieldNamePlaceholder" autocomplete="off" />
+        </div>
+
+        <div class="tool-field">
+          <label for="server-url-input" data-i18n="servers.fieldUrl">Server-URL</label>
+          <input type="text" id="server-url-input" placeholder="http://localhost:11434" autocomplete="off" spellcheck="false" />
+          <small class="hint" data-i18n="servers.fieldUrlHint">Basis-URL des Ollama-Servers (z. B. http://localhost:11434, https://ollama.com oder /ollama).</small>
+        </div>
+
+        <div class="tool-field">
+          <label for="server-api-key-input" data-i18n="sidebar.apiKey">API-Key (optional)</label>
+          <div class="server-row">
+            <input type="password" id="server-api-key-input" placeholder="Optional (Bearer Token)" data-i18n-placeholder="sidebar.apiKeyPlaceholder" autocomplete="off" spellcheck="false" />
+            <button type="button" id="server-toggle-api-key-btn" class="btn btn-small btn-ghost api-key-toggle" title="API-Key anzeigen" aria-label="API-Key anzeigen" aria-pressed="false">
+              <svg class="icon icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+              <svg class="icon icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/>
+                <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/>
+                <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/>
+                <path d="m2 2 20 20"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="server-editor-test-box">
+          <div class="server-editor-test-header">
+            <span class="tool-test-title" data-i18n="servers.testConnectionTitle">Verbindungstest</span>
+            <button type="button" id="server-editor-test-btn" class="btn btn-small btn-ghost" data-i18n="servers.testConnectionBtn">⚡ Verbindung testen</button>
+          </div>
+          <div id="server-editor-test-output" class="server-editor-test-output" hidden></div>
+        </div>
+
+        <div id="server-editor-error" class="tool-editor-error" hidden></div>
+      </div>
+
+      <div class="tool-editor-footer">
+        <button type="button" id="server-editor-cancel-btn" class="btn btn-ghost" data-i18n="servers.cancel">Abbrechen</button>
+        <button type="submit" id="server-editor-save-btn" class="btn btn-primary" data-i18n="servers.save">Server speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Proxy-Authentifizierungs-Dialog -->
+  <dialog id="proxy-auth-dialog" class="proxy-auth-dialog">
+    <form id="proxy-auth-form" method="dialog" class="settings-form">
+      <h2 data-i18n="proxyAuth.title">🔒 Proxy-Authentifizierung</h2>
+      <p id="proxy-auth-desc" class="hint"></p>
+      <div id="proxy-auth-error" class="proxy-auth-error" hidden></div>
+
+      <label for="proxy-auth-user" data-i18n="proxyAuth.username">Benutzername</label>
+      <input type="text" id="proxy-auth-user" autocomplete="username" required />
+
+      <label for="proxy-auth-pass" data-i18n="proxyAuth.password">Passwort</label>
+      <input type="password" id="proxy-auth-pass" autocomplete="current-password" required />
+
+      <small class="hint" data-i18n="proxyAuth.sessionHint">Die Zugangsdaten werden nur für die aktuelle Sitzung im Speicher gehalten.</small>
+
+      <div class="settings-actions">
+        <button type="button" id="proxy-auth-cancel-btn" class="btn btn-ghost" data-i18n="proxyAuth.cancel">Abbrechen</button>
+        <button type="submit" id="proxy-auth-submit-btn" class="btn btn-primary" data-i18n="proxyAuth.submit">Anmelden</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

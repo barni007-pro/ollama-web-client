@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1a1f2e" />
+      <stop offset="100%" stop-color="#0f1117" />
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#85a0ff" />
+      <stop offset="100%" stop-color="#5874e8" />
+    </linearGradient>
+  </defs>
+  <!-- App-Hintergrund -->
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <rect x="20" y="20" width="472" height="472" rx="96" fill="none" stroke="#2a2f3e" stroke-width="6" />
+
+  <!-- Minimalistische Llama-Silhouette im Chat-Kreis -->
+  <circle cx="256" cy="256" r="168" fill="url(#accent)" fill-opacity="0.14" stroke="url(#accent)" stroke-width="10" />
+
+  <!-- Ohren -->
+  <path d="M196 202 C188 136 206 112 222 126 C234 136 234 172 232 198 Z" fill="#e6e8ee" />
+  <path d="M316 202 C324 136 306 112 290 126 C278 136 278 172 280 198 Z" fill="#e6e8ee" />
+  <path d="M204 190 C200 154 209 138 217 146 C223 152 223 174 221 188 Z" fill="#6c8cff" />
+  <path d="M308 190 C312 154 303 138 295 146 C289 152 289 174 291 188 Z" fill="#6c8cff" />
+
+  <!-- Kopf & Hals -->
+  <path d="M180 264 C180 212 212 184 256 184 C300 184 332 212 332 264 C332 308 308 338 296 356 L296 382 C296 392 288 398 278 398 L234 398 C224 398 216 392 216 382 L216 356 C204 338 180 308 180 264 Z" fill="#e6e8ee" />
+
+  <!-- Augen -->
+  <circle cx="226" cy="252" r="12" fill="#0f1117" />
+  <circle cx="286" cy="252" r="12" fill="#0f1117" />
+  <circle cx="230" cy="248" r="4" fill="#ffffff" />
+  <circle cx="290" cy="248" r="4" fill="#ffffff" />
+
+  <!-- Schnauze -->
+  <ellipse cx="256" cy="296" rx="34" ry="24" fill="#cfd6e6" />
+  <path d="M244 290 Q256 302 268 290" fill="none" stroke="#0f1117" stroke-width="6" stroke-linecap="round" />
+  <circle cx="256" cy="284" r="6" fill="#0f1117" />
+</svg>
