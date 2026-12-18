@@ -89,7 +89,8 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
 ## 📋 Prerequisites
 
 - **[Ollama](https://ollama.com/)** running locally (`http://localhost:11434`) or on a reachable server, with at least one model pulled (e.g., `ollama pull llama3.2`).
-- **For Local Installation**: [Node.js](https://nodejs.org/) v20 or newer (`npm` included).
+- **For the Native Windows Desktop App (recommended on Windows)**: Windows 10/11 (Edge WebView2 is preinstalled). With the portable ZIP release (`OllamaWebClient_portable...zip`) from GitHub, **no Node.js and no separate Python runner service** are required.
+- **For Local Node.js Installation**: [Node.js](https://nodejs.org/) v20 or newer (`npm` included).
 - **For Local Python Tools** *(optional)*: Python 3 (`python`, `python3`, or `py -3` in `PATH`).
 - **For Docker Installation**: [Docker](https://www.docker.com/) (or Synology Container Manager / Podman).
 
@@ -97,7 +98,32 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
 
 ## 🚀 Installation
 
-### Option 1: Local Installation
+### Option 1: Native Windows Desktop App *(Recommended on Windows – All-in-One)*
+
+The native Windows application (`OllamaWebClient.exe`, built with **.NET 8 + Edge WebView2**) bundles everything into a single desktop app—**no Node.js, no browser CORS issues, and no separate `pythonRunner` service required**:
+
+- ✅ **All-in-One**: Embedded web frontend, CORS-free streaming `/ollama-proxy` (with Windows system proxy & corporate proxy support), built-in local Python/coding tool runner (`/api/tools/python`), and native Windows folder picker (`/api/tools/pick-folder`).
+- ✅ **No separate `pythonRunner` service needed**: Python and `coding_*` tools work immediately out of the box (as long as Python 3 is installed on your PC).
+- ✅ **Persistent storage**: Server profiles, settings profiles, chat history, and window size are automatically saved under `%LOCALAPPDATA%\OllamaWebClient\` (dedicated internal port `4179`, single-instance guard).
+
+#### Quick Start (Portable ZIP from GitHub)
+1. Download the portable archive **`OllamaWebClient_portable...zip`** (including required runtimes) from **[GitHub Releases](https://github.com/barni007-pro/ollama-web-client/releases)**.
+2. Extract the ZIP archive into any folder.
+3. Double-click **`OllamaWebClient.exe`** to launch—done.
+
+#### Build from Source *(optional, for developers with .NET 8 SDK & Node.js)*
+```powershell
+# Lightweight build (requires .NET 8 Desktop Runtime on the target PC, works offline from NuGet cache)
+.\desktop-win\build-desktop.ps1
+
+# Self-contained single-file EXE including .NET runtime (no .NET installation needed on target PC)
+.\desktop-win\build-desktop.ps1 -SelfContained
+```
+The compiled application is written to `desktop-win\publish\OllamaWebClient.exe`.
+
+---
+
+### Option 2: Local Installation (Node.js)
 
 #### 1. Clone the repository and install dependencies
 ```bash
@@ -155,7 +181,7 @@ On macOS, you can launch the client locally with a double-click (automatically r
 
 ---
 
-### Option 2: Docker Container
+### Option 3: Docker Container / Web Version (e.g. Synology NAS)
 
 The included multi-stage [`Dockerfile`](Dockerfile) builds the Vite application with `node:20-alpine` and serves the production bundle via the lightweight zero-dependency Node.js server (`server.mjs`, including `/ollama-proxy`) on container port `80`.
 
@@ -220,14 +246,16 @@ docker compose up -d --build
        ```
        *(Restart Ollama afterward.)*
 
-2. **Using Python & Coding Tools with a Docker / NAS Deployment**:
-   - **JavaScript tools** run 100% client-side in your browser's Web Worker and work out of the box in Docker.
-   - **Python & `coding_*` tools** require access to your local machine (Python, PowerShell, local workspace files). Because browsers do not allow web pages to launch local programs for security reasons, the app automatically falls back to a local runner at `http://127.0.0.1:4173/api/tools/python`.
-   - **Start the local runner on Windows in 1 click (without opening an app window)**:
-     - Double-click **`Start Python Runner.vbs`** (or run `.\start-python-runner.ps1` in PowerShell). This starts `server.mjs` invisibly in the background on port `4173` with `AUTO_SHUTDOWN=0` so it stays running.
-     - **Auto-start on Windows login**: Press `Win + R` → type `shell:startup` → place a shortcut to `Start Python Runner.vbs` in that folder.
-     - **Stop the runner**: Double-click **`Stop Ollama Web Client.vbs`** (or run `.\stop-app.ps1`).
-   - **Start the local runner on macOS / Linux**:
+2. **Using Python & Coding Tools with the Web Version (Docker / NAS) – Local `pythonRunner` Service Required**:
+   - **JavaScript tools** run 100% client-side in your browser's Web Worker and work immediately in the web version.
+   - **Python & `coding_*` tools** require access to your local machine (Python, PowerShell, local workspace files). Because browsers do not allow web pages to launch local programs for security reasons, **the local `pythonRunner` service must be running on your client PC** (`http://127.0.0.1:4173/api/tools/python`).
+   - *Tip: If you don't want to run a separate `pythonRunner` service on Windows, simply use the **Native Windows Desktop App (Option 1)**—everything is already built in.*
+   - **How to start the `pythonRunner` service on Windows (1-click, no app window)**:
+     1. Clone or place the repository locally on your PC (Node.js v20+ required).
+     2. Double-click **`Start Python Runner.vbs`** (or run `.\start-python-runner.ps1` in PowerShell). The service runs invisibly in the background on port `4173` with `AUTO_SHUTDOWN=0` so it stays active.
+     3. **Auto-start on Windows login**: Press `Win + R` → type `shell:startup` → place a shortcut to `Start Python Runner.vbs` in that folder.
+     4. **Stop the service**: Double-click **`Stop Ollama Web Client.vbs`** (or run `.\stop-app.ps1`).
+   - **How to start the `pythonRunner` service on macOS / Linux**:
      ```bash
      AUTO_SHUTDOWN=0 node server.mjs
      ```
@@ -265,6 +293,12 @@ docker compose up -d --build
 ├── Start Python Runner.vbs      # Windowless 1-click launcher for the local Python runner only
 ├── Stop Ollama Web Client.vbs   # Windowless Windows stopper for the local server/runner
 ├── create-desktop-shortcut.ps1  # Windows Desktop shortcut generator
+├── desktop-win/                 # Native Windows Desktop App (.NET 8 + WebView2)
+│   ├── OllamaWebClient.csproj   # .NET 8 project file (embeds dist.zip)
+│   ├── Program.cs               # Entry point & single-instance guard
+│   ├── MainForm.cs              # Native WebView2 window & FolderBrowserDialog
+│   ├── LocalServer.cs           # Built-in HTTP server, /ollama-proxy & Python runner
+│   └── build-desktop.ps1        # Build script for OllamaWebClient.exe
 ├── public/
 │   ├── manifest.webmanifest     # PWA manifest
 │   ├── sw.js                    # Service Worker (Network-First)

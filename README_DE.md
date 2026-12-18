@@ -89,7 +89,8 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
 ## 📋 Voraussetzungen
 
 - **[Ollama](https://ollama.com/)** lokal (`http://localhost:11434`) oder auf einem erreichbaren Server mit mindestens einem installierten Modell (z. B. `ollama pull llama3.2`).
-- **Für die lokale Installation**: [Node.js](https://nodejs.org/) v20 oder neuer (`npm` enthalten).
+- **Für die native Windows Desktop-App (empfohlen unter Windows)**: Windows 10/11 (Edge WebView2 ist vorinstalliert). Mit dem portablen ZIP (`OllamaWebClient_portable...zip`) aus den GitHub Releases ist **weder Node.js noch ein separater Python-Runner-Dienst** nötig.
+- **Für die lokale Node.js-Installation**: [Node.js](https://nodejs.org/) v20 oder neuer (`npm` enthalten).
 - **Für lokale Python-Tools** *(optional)*: Python 3 (`python`, `python3` oder `py -3` im `PATH`).
 - **Für Docker**: [Docker](https://www.docker.com/) (oder Synology Container Manager / Podman).
 
@@ -97,7 +98,32 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
 
 ## 🚀 Installation
 
-### Option 1: Lokale Installation
+### Option 1: Native Windows Desktop-App *(Empfohlen für Windows – alles integriert)*
+
+Die native Windows-Anwendung (`OllamaWebClient.exe`, basierend auf **.NET 8 + Edge WebView2**) bündelt alles in einer einzigen Anwendung – **ohne Node.js, ohne Browser-CORS-Probleme und ohne separaten `pythonRunner`-Service**:
+
+- ✅ **Komplett integriert**: Eingebettete Web-Oberfläche, CORS-freier Streaming-`/ollama-proxy` (inkl. Windows-Systemproxy & Firmenproxy), lokaler Python-/Coding-Tool-Runner (`/api/tools/python`) und nativer Windows-Ordnerdialog (`/api/tools/pick-folder`).
+- ✅ **Kein separater `pythonRunner`-Dienst nötig**: Python- und `coding_*`-Tools funktionieren sofort nach dem Start (sofern Python 3 auf dem PC installiert ist).
+- ✅ **Dauerhafte Speicherung**: Server-Profile, Einstellungs-Profile, Chat-Verläufe und Fenstergröße werden automatisch unter `%LOCALAPPDATA%\OllamaWebClient\` gespeichert (fester interner Port `4179`, Single-Instance-Schutz).
+
+#### Schnellstart (Portable ZIP von GitHub)
+1. Unter **[GitHub Releases](https://github.com/barni007-pro/ollama-web-client/releases)** das portable Archiv **`OllamaWebClient_portable...zip`** (inkl. benötigter Runtimes) herunterladen.
+2. Das ZIP-Archiv in einen beliebigen Ordner entpacken.
+3. **`OllamaWebClient.exe`** per Doppelklick starten – fertig.
+
+#### Selbst bauen *(optional, für Entwickler mit .NET 8 SDK & Node.js)*
+```powershell
+# Schlanker Build (benötigt .NET 8 Desktop Runtime auf dem Ziel-PC, auch offline aus NuGet-Cache)
+.\desktop-win\build-desktop.ps1
+
+# Eigenständige Einzel-EXE inkl. .NET-Runtime (für Weitergabe ohne .NET-Installation)
+.\desktop-win\build-desktop.ps1 -SelfContained
+```
+Die fertige Anwendung liegt anschließend in `desktop-win\publish\OllamaWebClient.exe`.
+
+---
+
+### Option 2: Lokale Installation (Node.js)
 
 #### 1. Repository klonen und Abhängigkeiten installieren
 ```bash
@@ -155,7 +181,7 @@ Unter macOS lässt sich der Client per Doppelklick lokal starten (führt beim er
 
 ---
 
-### Option 2: Docker-Container
+### Option 3: Docker-Container / Web-Version (z. B. Synology NAS)
 
 Das enthaltene Multi-Stage-[`Dockerfile`](Dockerfile) baut die Vite-Anwendung mit `node:20-alpine` und liefert das Produktions-Bundle über den schlanken Node.js-Server (`server.mjs` inkl. `/ollama-proxy`) auf Container-Port `80` aus.
 
@@ -220,14 +246,16 @@ docker compose up -d --build
        ```
        *(Ollama danach neu starten.)*
 
-2. **Python- & Coding-Tools im Docker-/NAS-Betrieb**:
-   - **JavaScript-Tools** laufen zu 100 % clientseitig im Web Worker des Browsers und funktionieren unter Docker sofort.
-   - **Python- & `coding_*`-Tools** benötigen Zugriff auf deinen lokalen PC (Python, PowerShell, Projektdateien). Da eine Webseite im Browser aus Sicherheitsgründen keine lokalen Programme starten darf, greift die App im Docker-/NAS-Betrieb automatisch auf einen lokalen Runner unter `http://127.0.0.1:4173/api/tools/python` zurück.
-   - **Lokalen Runner unter Windows per 1-Klick starten (ohne App-Fenster)**:
-     - Doppelklick auf **`Start Python Runner.vbs`** (oder `.\start-python-runner.ps1` in PowerShell). Der Runner startet unsichtbar im Hintergrund mit `AUTO_SHUTDOWN=0` auf Port `4173` und bleibt dauerhaft aktiv.
-     - **Automatisch bei jedem Windows-Start**: `Win + R` → `shell:startup` öffnen und eine Verknüpfung zu `Start Python Runner.vbs` in diesen Ordner legen.
-     - **Beenden**: Doppelklick auf **`Stop Ollama Web Client.vbs`** (oder `.\stop-app.ps1`).
-   - **Lokalen Runner unter macOS / Linux starten**:
+2. **Python- & Coding-Tools in der Web-Version (Docker / NAS) – lokaler `pythonRunner`-Service erforderlich**:
+   - **JavaScript-Tools** laufen zu 100 % clientseitig im Web Worker des Browsers und funktionieren in der Web-Version sofort.
+   - **Python- & `coding_*`-Tools** benötigen Zugriff auf deinen lokalen PC (Python, PowerShell, lokale Projektdateien). Da eine Webseite im Browser aus Sicherheitsgründen keine lokalen Programme starten darf, **muss auf dem Client-PC der lokale `pythonRunner`-Service laufen** (`http://127.0.0.1:4173/api/tools/python`).
+   - *Tipp: Wenn du unter Windows keinen separaten `pythonRunner`-Service betreiben möchtest, nutze einfach die **native Windows Desktop-App (Option 1)** – dort ist alles bereits fest integriert.*
+   - **So startest du den `pythonRunner`-Service auf dem Client-PC (Windows, 1-Klick ohne App-Fenster)**:
+     1. Repository einmalig lokal ablegen (Node.js v20+ erforderlich).
+     2. Doppelklick auf **`Start Python Runner.vbs`** (oder `.\start-python-runner.ps1` in PowerShell). Der Service startet unsichtbar im Hintergrund auf Port `4173` mit `AUTO_SHUTDOWN=0` und bleibt dauerhaft aktiv.
+     3. **Automatisch bei jedem Windows-Start**: `Win + R` → `shell:startup` öffnen und eine Verknüpfung zu `Start Python Runner.vbs` in diesen Ordner legen.
+     4. **Beenden**: Doppelklick auf **`Stop Ollama Web Client.vbs`** (oder `.\stop-app.ps1`).
+   - **So startest du den `pythonRunner`-Service unter macOS / Linux**:
      ```bash
      AUTO_SHUTDOWN=0 node server.mjs
      ```
@@ -265,6 +293,12 @@ docker compose up -d --build
 ├── Start Python Runner.vbs      # Fensterloser 1-Klick-Starter nur für den lokalen Python-Runner
 ├── Stop Ollama Web Client.vbs   # Fensterloser Windows-Stopper für den lokalen Server/Runner
 ├── create-desktop-shortcut.ps1  # Generator für die Windows-Desktop-Verknüpfung
+├── desktop-win/                 # Native Windows Desktop-App (.NET 8 + WebView2)
+│   ├── OllamaWebClient.csproj   # .NET-8-Projektdatei (bettet dist.zip ein)
+│   ├── Program.cs               # Einstiegspunkt & Single-Instance-Schutz
+│   ├── MainForm.cs              # Natives WebView2-Fenster & FolderBrowserDialog
+│   ├── LocalServer.cs           # Integrierter HTTP-Server, /ollama-proxy & Python-Runner
+│   └── build-desktop.ps1        # Build-Skript für OllamaWebClient.exe
 ├── public/
 │   ├── manifest.webmanifest     # PWA-Manifest
 │   ├── sw.js                    # Service Worker (Network-First)
