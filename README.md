@@ -206,9 +206,10 @@ docker compose up -d --build
 
 #### ⚠️ Important Notes for Docker Deployment
 
-1. **Built-in `/ollama-proxy` (Cloud, LAN & Host Ollama without CORS)**:
-   - Cloud endpoints (e.g. `https://ollama.com`), LAN Ollama servers (`http://192.168.x.x:11434`), and Ollama running on the Docker host (`http://host.docker.internal:11434`) are automatically routed through `/ollama-proxy` inside the container — no CORS configuration or Mixed-Content workarounds required.
-   - **Special case: local Ollama on the client PC (`http://localhost:11434`)**: When opening the web app from a remote host (e.g. a Synology NAS), the browser connects directly to your PC for `localhost`/`127.0.0.1` (because `localhost` inside the container refers to the container itself). Either set `OLLAMA_ORIGINS="*"` on your PC, or expose Ollama on your LAN (`OLLAMA_HOST=0.0.0.0`) and use your PC's LAN IP so it also routes through `/ollama-proxy` without CORS:
+1. **Built-in `/ollama-proxy` & Automatic Connection Routing**:
+   - When accessed from a remote host (e.g. Docker / Synology NAS), the client tries a **direct browser connection first** (keeping intranet/VPN servers reachable from your PC) and automatically falls back to `/ollama-proxy` inside the container if blocked by CORS or mixed-content restrictions (`https://` → `http://`).
+   - Cloud endpoints (e.g. `https://ollama.com`), LAN Ollama servers (`http://192.168.x.x:11434`), and Ollama running on the Docker host (`http://host.docker.internal:11434`) work without manual CORS configuration.
+   - **Special case: local Ollama on the client PC (`http://localhost:11434`)**: Loopback targets (`localhost`, `127.0.0.1`, `[::1]`) always connect directly from your browser to your PC (because `localhost` inside the container refers to the container itself). Either set `OLLAMA_ORIGINS="*"` on your PC, or expose Ollama on your LAN (`OLLAMA_HOST=0.0.0.0`) and use your PC's LAN IP:
      - **Linux / macOS**:
        ```bash
        OLLAMA_ORIGINS="*" ollama serve
@@ -219,9 +220,25 @@ docker compose up -d --build
        ```
        *(Restart Ollama afterward.)*
 
-2. **Using Python Tools with a Docker Deployment**:
+2. **Using Python & Coding Tools with a Docker / NAS Deployment**:
    - **JavaScript tools** run 100% client-side in your browser's Web Worker and work out of the box in Docker.
-   - **Python tools** require a local Python runtime. When accessing the UI from a Docker container or NAS, the app automatically falls back to `http://127.0.0.1:4173/api/tools/python`. Simply run `node server.mjs` (or `start-app.ps1`) on your local machine to enable Python tools. You can also configure a custom runner URL in the browser console via:
+   - **Python & `coding_*` tools** require access to your local machine (Python, PowerShell, local workspace files). Because browsers do not allow web pages to launch local programs for security reasons, the app automatically falls back to a local runner at `http://127.0.0.1:4173/api/tools/python`.
+   - **Start the local runner on Windows in 1 click (without opening an app window)**:
+     - Double-click **`Start Python Runner.vbs`** (or run `.\start-python-runner.ps1` in PowerShell). This starts `server.mjs` invisibly in the background on port `4173` with `AUTO_SHUTDOWN=0` so it stays running.
+     - **Auto-start on Windows login**: Press `Win + R` → type `shell:startup` → place a shortcut to `Start Python Runner.vbs` in that folder.
+     - **Stop the runner**: Double-click **`Stop Ollama Web Client.vbs`** (or run `.\stop-app.ps1`).
+   - **Start the local runner on macOS / Linux**:
+     ```bash
+     AUTO_SHUTDOWN=0 node server.mjs
+     ```
+   - **Allowing a public HTTPS domain (e.g. Synology Reverse Proxy)**:
+     - By default, the local runner only accepts requests from `localhost`, private LAN IPs (`192.168.x.x`, `10.x.x.x`, `172.16–31.x.x`), and local intranet hostnames.
+     - If you open the web app via a public domain (e.g. `https://ollama.example.de`), allow that origin once permanently on your client PC:
+       ```powershell
+       [System.Environment]::SetEnvironmentVariable("PYTHON_RUNNER_ALLOWED_ORIGINS", "https://ollama.example.de", "User")
+       ```
+       *(Use comma-separated values for multiple domains, then restart the runner. `*` allows all origins, but is not recommended for security reasons.)*
+   - You can also configure a custom runner URL in the browser console via:
      ```js
      localStorage.setItem('ollama_python_runner_url', 'http://127.0.0.1:4173');
      ```
@@ -241,9 +258,12 @@ docker compose up -d --build
 ├── nginx.conf                   # Nginx SPA & caching configuration
 ├── start-app.ps1                # Windows desktop app launcher (Edge/Chrome --app)
 ├── stop-app.ps1                 # Windows local server stopper
+├── start-python-runner.ps1      # Windows launcher for the local Python/Tool runner only (AUTO_SHUTDOWN=0)
 ├── start-app.command            # macOS desktop app launcher (Chrome/Edge --app or Safari)
 ├── stop-app.command             # macOS local server stopper
-├── Ollama Web Client.vbs        # Windowless Windows launcher
+├── Ollama Web Client.vbs        # Windowless Windows launcher (server + app window)
+├── Start Python Runner.vbs      # Windowless 1-click launcher for the local Python runner only
+├── Stop Ollama Web Client.vbs   # Windowless Windows stopper for the local server/runner
 ├── create-desktop-shortcut.ps1  # Windows Desktop shortcut generator
 ├── public/
 │   ├── manifest.webmanifest     # PWA manifest

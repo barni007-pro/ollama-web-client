@@ -206,9 +206,10 @@ docker compose up -d --build
 
 #### ⚠️ Wichtige Hinweise für den Docker-Betrieb
 
-1. **Integrierter `/ollama-proxy` (Cloud-, LAN- & Host-Ollama ohne CORS)**:
-   - Cloud-Endpunkte (z. B. `https://ollama.com`), LAN-Ollama-Server (`http://192.168.x.x:11434`) sowie Ollama auf dem Docker-Host (`http://host.docker.internal:11434`) werden automatisch über `/ollama-proxy` im Container geleitet – ohne manuelle CORS-Konfiguration und ohne Mixed-Content-Probleme.
-   - **Sonderfall lokales Ollama auf dem Client-PC (`http://localhost:11434`)**: Wenn die Web-App von einem entfernten Host (z. B. Synology NAS) geöffnet wird, verbindet sich der Browser für `localhost`/`127.0.0.1` direkt mit deinem PC (da `localhost` im Container auf den Container selbst zeigt). Dafür muss auf dem PC entweder `OLLAMA_ORIGINS="*"` gesetzt sein – oder Ollama mit `OLLAMA_HOST=0.0.0.0` über die LAN-IP des PCs angesprochen werden (dann läuft auch diese Verbindung ohne CORS über `/ollama-proxy`):
+1. **Integrierter `/ollama-proxy` & automatisches Routing**:
+   - Beim Aufruf über einen entfernten Host (z. B. Docker / Synology NAS) versucht der Client zunächst eine **direkte Verbindung vom Browser** (damit Intranet-/VPN-Server direkt vom Client-PC aus erreichbar bleiben) und fällt bei CORS- oder Mixed-Content-Blockaden (`https://` → `http://`) automatisch auf `/ollama-proxy` im Container zurück.
+   - Cloud-Endpunkte (z. B. `https://ollama.com`), LAN-Ollama-Server (`http://192.168.x.x:11434`) sowie Ollama auf dem Docker-Host (`http://host.docker.internal:11434`) funktionieren dadurch ohne manuelle CORS-Konfiguration.
+   - **Sonderfall lokales Ollama auf dem Client-PC (`http://localhost:11434`)**: Loopback-Ziele (`localhost`, `127.0.0.1`, `[::1]`) verbinden sich immer direkt vom Browser mit deinem PC (da `localhost` im Container auf den Container selbst zeigt). Dafür muss auf dem PC entweder `OLLAMA_ORIGINS="*"` gesetzt sein – oder Ollama mit `OLLAMA_HOST=0.0.0.0` über die LAN-IP des PCs angesprochen werden:
      - **Linux / macOS**:
        ```bash
        OLLAMA_ORIGINS="*" ollama serve
@@ -219,9 +220,25 @@ docker compose up -d --build
        ```
        *(Ollama danach neu starten.)*
 
-2. **Python-Tools im Docker-Betrieb**:
+2. **Python- & Coding-Tools im Docker-/NAS-Betrieb**:
    - **JavaScript-Tools** laufen zu 100 % clientseitig im Web Worker des Browsers und funktionieren unter Docker sofort.
-   - **Python-Tools** benötigen eine lokale Python-Laufzeit. Beim Zugriff auf eine Docker-/NAS-Instanz greift die App automatisch auf `http://127.0.0.1:4173/api/tools/python` zurück. Starte dazu einfach `node server.mjs` (oder `start-app.ps1`) lokal auf deinem Rechner. Eine eigene Runner-URL lässt sich in der Browser-Konsole festlegen über:
+   - **Python- & `coding_*`-Tools** benötigen Zugriff auf deinen lokalen PC (Python, PowerShell, Projektdateien). Da eine Webseite im Browser aus Sicherheitsgründen keine lokalen Programme starten darf, greift die App im Docker-/NAS-Betrieb automatisch auf einen lokalen Runner unter `http://127.0.0.1:4173/api/tools/python` zurück.
+   - **Lokalen Runner unter Windows per 1-Klick starten (ohne App-Fenster)**:
+     - Doppelklick auf **`Start Python Runner.vbs`** (oder `.\start-python-runner.ps1` in PowerShell). Der Runner startet unsichtbar im Hintergrund mit `AUTO_SHUTDOWN=0` auf Port `4173` und bleibt dauerhaft aktiv.
+     - **Automatisch bei jedem Windows-Start**: `Win + R` → `shell:startup` öffnen und eine Verknüpfung zu `Start Python Runner.vbs` in diesen Ordner legen.
+     - **Beenden**: Doppelklick auf **`Stop Ollama Web Client.vbs`** (oder `.\stop-app.ps1`).
+   - **Lokalen Runner unter macOS / Linux starten**:
+     ```bash
+     AUTO_SHUTDOWN=0 node server.mjs
+     ```
+   - **Freigabe bei Zugriff über eine öffentliche HTTPS-Domain (z. B. Synology Reverse Proxy)**:
+     - Standardmäßig akzeptiert der lokale Runner nur Anfragen von `localhost`, privaten LAN-IPs (`192.168.x.x`, `10.x.x.x`, `172.16–31.x.x`) und lokalen Intranet-Domains.
+     - Wenn du die Web-App über eine eigene Internet-Domain öffnest (z. B. `https://ollama.example.de`), muss diese Origin einmalig dauerhaft auf dem Client-PC freigegeben werden:
+       ```powershell
+       [System.Environment]::SetEnvironmentVariable("PYTHON_RUNNER_ALLOWED_ORIGINS", "https://ollama.example.de", "User")
+       ```
+       *(Mehrere Domains kommagetrennt angeben; danach den Runner neu starten. `*` erlaubt alle Origins, wird aus Sicherheitsgründen aber nicht empfohlen.)*
+   - Eine abweichende Runner-URL lässt sich bei Bedarf in der Browser-Konsole festlegen über:
      ```js
      localStorage.setItem('ollama_python_runner_url', 'http://127.0.0.1:4173');
      ```
@@ -241,9 +258,12 @@ docker compose up -d --build
 ├── nginx.conf                   # Nginx-SPA- & Caching-Konfiguration
 ├── start-app.ps1                # Windows-Desktop-App-Starter (Edge/Chrome --app)
 ├── stop-app.ps1                 # Windows-Skript zum Beenden des lokalen Servers
+├── start-python-runner.ps1      # Windows-Starter nur für den lokalen Python-/Tool-Runner (AUTO_SHUTDOWN=0)
 ├── start-app.command            # macOS-Desktop-App-Starter (Chrome/Edge --app oder Safari)
 ├── stop-app.command             # macOS-Skript zum Beenden des lokalen Servers
-├── Ollama Web Client.vbs        # Fensterloser Windows-Starter
+├── Ollama Web Client.vbs        # Fensterloser Windows-Starter (Server + App-Fenster)
+├── Start Python Runner.vbs      # Fensterloser 1-Klick-Starter nur für den lokalen Python-Runner
+├── Stop Ollama Web Client.vbs   # Fensterloser Windows-Stopper für den lokalen Server/Runner
 ├── create-desktop-shortcut.ps1  # Generator für die Windows-Desktop-Verknüpfung
 ├── public/
 │   ├── manifest.webmanifest     # PWA-Manifest
