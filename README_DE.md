@@ -16,7 +16,7 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
   - **Live-Verbindungstest**: Prüfe einzelne Server – oder alle Server parallel – auf Online-/Offline-Status, Ollama-Version und Latenz (`ms`), inkl. direktem Verbindungstest im Server-Editor vor dem Speichern.
   - **JSON-Import & -Export**: Exportiere einzelne Server-Profile oder die komplette Serverliste als JSON und importiere/merge sie geräteübergreifend.
   - **Automatische Migration**: Bestehende `ollama_url`- / `ollama_api_key`-Werte im `localStorage` werden automatisch in ein initiales Server-Profil überführt.
-- **Integrierte CORS- & Firmenproxy-Unterstützung**: Beim Betrieb über den lokalen Node.js-Server oder den Vite-Dev-Server werden Anfragen an externe Ollama-Server automatisch über `/ollama-proxy` geleitet, um CORS-Fehler im Browser zu vermeiden – inkl. Unterstützung für `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` und einen interaktiven **HTTP-407-Proxy-Authentifizierungs**-Dialog (Zugangsdaten werden nur im Sitzungsspeicher gehalten).
+- **Integrierte CORS- & Firmenproxy-Unterstützung**: Beim Betrieb über den lokalen Node.js-Server, den Vite-Dev-Server oder den Docker-Container werden Anfragen an externe und LAN-Ollama-Server automatisch über `/ollama-proxy` geleitet, um CORS- und Mixed-Content-Fehler im Browser zu vermeiden – inkl. Unterstützung für `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` und einen interaktiven **HTTP-407-Proxy-Authentifizierungs**-Dialog (Zugangsdaten werden nur im Sitzungsspeicher gehalten).
 - **Modell-Inspektor**: Zeigt detaillierte Modell-Metadaten (Familie, Parameterzahl, Quantisierung, Kontextlänge) sowie Fähigkeits-Badges (z. B. `vision`, `tools`, `thinking`).
 - **Laufende Prozesse (`/api/ps`)**: Live-Ansicht mit 5-Sekunden-Polling zur Überwachung aktuell im Speicher geladener Modelle inkl. Größe, VRAM/CPU-Aufteilung, Kontextfenster und Ablauf-Countdown.
 
@@ -127,6 +127,8 @@ Die gebaute Anwendung läuft unter `http://127.0.0.1:4173` ohne zusätzliche Lau
 | `PORT` | `4173` | Port für den lokalen HTTP-Server |
 | `HOST` | `127.0.0.1` | Bind-Adresse (`0.0.0.0` für LAN-Zugriff) |
 | `OLLAMA_TARGET` | `http://127.0.0.1:11434` | Standard-Ziel für den `/ollama/*`-Proxy |
+| `AUTO_SHUTDOWN` | `1` | Bei `0` wird das automatische Beenden nach dem letzten Tab sowie `/__shutdown` deaktiviert (Standard im Docker-Betrieb) |
+| `DISABLE_LOCAL_TOOLS` | `0` | Bei `1` werden `/api/tools/python` und `/api/tools/pick-folder` serverseitig deaktiviert (Standard im Docker-Betrieb, nutzt Client-Fallback) |
 | `PYTHON_BIN` | Automatisch erkannt | Pfad zu einer bestimmten Python-Ausführungsdatei für Python-Tools |
 | `PYTHON_RUNNER_ALLOWED_ORIGINS` | Localhost & privates LAN | Kommagetrennte zusätzliche CORS-Origins für `/api/tools/python` |
 | `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` | *(nicht gesetzt)* | Optionale Firmenproxy-Konfiguration für `/ollama-proxy` |
@@ -155,14 +157,14 @@ Unter macOS lässt sich der Client per Doppelklick lokal starten (führt beim er
 
 ### Option 2: Docker-Container
 
-Das enthaltene Multi-Stage-[`Dockerfile`](Dockerfile) baut die Vite-Anwendung mit `node:20-alpine` und liefert das statische Produktions-Bundle über `nginx:alpine` auf Container-Port `80` aus.
+Das enthaltene Multi-Stage-[`Dockerfile`](Dockerfile) baut die Vite-Anwendung mit `node:20-alpine` und liefert das Produktions-Bundle über den schlanken Node.js-Server (`server.mjs` inkl. `/ollama-proxy`) auf Container-Port `80` aus.
 
 #### 1. Docker-Image bauen
 ```bash
 docker build -t ollama-web-client:latest .
 ```
 
-Beim Bauen hinter einem Firmen-HTTP(S)-Proxy können die optionalen Build-Argumente übergeben werden (Proxy-Zugangsdaten werden nur während des Builds verwendet und sind **nicht** im finalen Nginx-Image enthalten):
+Beim Bauen hinter einem Firmen-HTTP(S)-Proxy können die optionalen Build-Argumente übergeben werden (Proxy-Zugangsdaten werden nur während des Builds verwendet und sind **nicht** im finalen Image enthalten):
 ```bash
 docker build \
   --build-arg HTTP_PROXY="http://user:password@proxy.example.com:8080" \
@@ -178,6 +180,7 @@ docker build \
 docker run -d \
   --name ollama-web-client \
   --restart unless-stopped \
+  --add-host=host.docker.internal:host-gateway \
   -p 3135:80 \
   ollama-web-client:latest
 ```
@@ -191,6 +194,8 @@ services:
     build: .
     container_name: ollama-web-client
     restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "3135:80"
 ```
@@ -201,17 +206,18 @@ docker compose up -d --build
 
 #### ⚠️ Wichtige Hinweise für den Docker-Betrieb
 
-1. **Ollama CORS-Konfiguration (`OLLAMA_ORIGINS`)**:
-   Das Docker-Image liefert über Nginx nur statische Dateien ohne das Node.js-`/ollama-proxy`-Backend aus. Da sich der Browser direkt mit dem Ollama-Server verbindet, muss Ollama Cross-Origin-Anfragen vom Web-Client erlauben:
-   - **Linux / macOS**:
-     ```bash
-     OLLAMA_ORIGINS="*" ollama serve
-     ```
-   - **Windows (PowerShell)**:
-     ```powershell
-     [System.Environment]::SetEnvironmentVariable("OLLAMA_ORIGINS", "*", "User")
-     ```
-     *(Ollama danach neu starten. Für höhere Sicherheit kann `*` durch die konkrete URL ersetzt werden, z. B. `http://localhost:3135`.)*
+1. **Integrierter `/ollama-proxy` (Cloud-, LAN- & Host-Ollama ohne CORS)**:
+   - Cloud-Endpunkte (z. B. `https://ollama.com`), LAN-Ollama-Server (`http://192.168.x.x:11434`) sowie Ollama auf dem Docker-Host (`http://host.docker.internal:11434`) werden automatisch über `/ollama-proxy` im Container geleitet – ohne manuelle CORS-Konfiguration und ohne Mixed-Content-Probleme.
+   - **Sonderfall lokales Ollama auf dem Client-PC (`http://localhost:11434`)**: Wenn die Web-App von einem entfernten Host (z. B. Synology NAS) geöffnet wird, verbindet sich der Browser für `localhost`/`127.0.0.1` direkt mit deinem PC (da `localhost` im Container auf den Container selbst zeigt). Dafür muss auf dem PC entweder `OLLAMA_ORIGINS="*"` gesetzt sein – oder Ollama mit `OLLAMA_HOST=0.0.0.0` über die LAN-IP des PCs angesprochen werden (dann läuft auch diese Verbindung ohne CORS über `/ollama-proxy`):
+     - **Linux / macOS**:
+       ```bash
+       OLLAMA_ORIGINS="*" ollama serve
+       ```
+     - **Windows (PowerShell)**:
+       ```powershell
+       [System.Environment]::SetEnvironmentVariable("OLLAMA_ORIGINS", "*", "User")
+       ```
+       *(Ollama danach neu starten.)*
 
 2. **Python-Tools im Docker-Betrieb**:
    - **JavaScript-Tools** laufen zu 100 % clientseitig im Web Worker des Browsers und funktionieren unter Docker sofort.
@@ -231,7 +237,7 @@ docker compose up -d --build
 ├── ollamaProxy.mjs              # Dynamischer CORS- & Firmen-HTTP(S)-Proxy für entfernte Ollama-Server
 ├── pythonRunner.mjs             # Lokaler Endpunkt für Python-Tools (/api/tools/python) & Ordner-Dialog (/api/tools/pick-folder)
 ├── vite.config.js               # Vite-Build-Konfiguration, Dev-Proxy & pdfjs-Asset-Plugin
-├── Dockerfile                   # Multi-Stage-Docker-Build (Node 20 -> Nginx Alpine)
+├── Dockerfile                   # Multi-Stage-Docker-Build (Node 20 Build -> Node 20 Runtime mit server.mjs)
 ├── nginx.conf                   # Nginx-SPA- & Caching-Konfiguration
 ├── start-app.ps1                # Windows-Desktop-App-Starter (Edge/Chrome --app)
 ├── stop-app.ps1                 # Windows-Skript zum Beenden des lokalen Servers

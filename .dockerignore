@@ -7,4 +7,5 @@ help_start.txt
 *.log
 *.vbs
 *.ps1
-server.mjs
+*.command
+nginx.conf

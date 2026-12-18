@@ -15,6 +15,8 @@ const HOST = process.env.HOST || '127.0.0.1';
 const OLLAMA_TARGET = new URL(process.env.OLLAMA_TARGET || 'http://127.0.0.1:11434');
 const AUTO_SHUTDOWN = process.env.AUTO_SHUTDOWN !== '0';
 const SHUTDOWN_GRACE_MS = Number(process.env.SHUTDOWN_GRACE_MS) || 4000;
+const DISABLE_LOCAL_TOOLS =
+  process.env.DISABLE_LOCAL_TOOLS === '1' || process.env.DISABLE_LOCAL_TOOLS === 'true';
 
 const sessionClients = new Set();
 let hadSessionClient = false;
@@ -68,10 +70,16 @@ function proxyToOllama(req, res) {
   req.pipe(proxyReq);
 }
 
-function serveFile(filePath, res) {
+function serveFile(filePath, urlPath, res) {
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-  res.writeHead(200, { 'Content-Type': contentType });
+  const headers = { 'Content-Type': contentType };
+  if (urlPath.startsWith('/assets/')) {
+    headers['Cache-Control'] = 'public, max-age=2592000, immutable';
+  } else if (ext === '.html' || urlPath === '/sw.js') {
+    headers['Cache-Control'] = 'no-cache';
+  }
+  res.writeHead(200, headers);
   fs.createReadStream(filePath).pipe(res);
 }
 
@@ -79,12 +87,21 @@ const server = http.createServer((req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
 
   if (urlPath === '/__health') {
-    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.writeHead(200, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Auto-Shutdown': AUTO_SHUTDOWN ? '1' : '0',
+    });
     res.end('ok');
     return;
   }
 
   if (urlPath === '/__session') {
+    if (!AUTO_SHUTDOWN) {
+      res.writeHead(204, { 'Cache-Control': 'no-store' });
+      res.end();
+      return;
+    }
     if (shutdownTimer) {
       clearTimeout(shutdownTimer);
       shutdownTimer = null;
@@ -130,6 +147,11 @@ const server = http.createServer((req, res) => {
   }
 
   if (urlPath === '/__shutdown' && req.method === 'POST') {
+    if (!AUTO_SHUTDOWN) {
+      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end('Shutdown disabled');
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end('stopping');
     setImmediate(shutdownServer);
@@ -137,11 +159,21 @@ const server = http.createServer((req, res) => {
   }
 
   if (urlPath === '/api/tools/python') {
+    if (DISABLE_LOCAL_TOOLS) {
+      res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: 'Lokaler Python-Runner ist in diesem Container deaktiviert.' }));
+      return;
+    }
     handlePythonToolRequest(req, res);
     return;
   }
 
   if (urlPath === '/api/tools/pick-folder') {
+    if (DISABLE_LOCAL_TOOLS) {
+      res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: 'Lokaler Ordner-Dialog ist in diesem Container deaktiviert.' }));
+      return;
+    }
     handleFolderPickerRequest(req, res);
     return;
   }
@@ -170,14 +202,14 @@ const server = http.createServer((req, res) => {
 
   fs.stat(candidate, (err, stat) => {
     if (!err && stat.isFile()) {
-      serveFile(candidate, res);
+      serveFile(candidate, urlPath, res);
       return;
     }
     // SPA-Fallback auf index.html
     const indexHtml = path.join(DIST_DIR, 'index.html');
     fs.stat(indexHtml, (idxErr, idxStat) => {
       if (!idxErr && idxStat.isFile()) {
-        serveFile(indexHtml, res);
+        serveFile(indexHtml, '/index.html', res);
       } else {
         res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('dist/index.html fehlt. Bitte zuerst "npm run build" ausführen.');
@@ -211,8 +243,8 @@ function shutdownServer() {
 }
 
 server.on('error', (err) => {
-  if (err.code === 'EADDRINUSE') {
-    // Port bereits belegt (Server läuft vermutlich schon) -> sauber beenden
+  if (err.code === 'EADDRINUSE' && AUTO_SHUTDOWN) {
+    // Port bereits belegt (lokaler Desktop-Server läuft vermutlich schon) -> sauber beenden
     process.exit(0);
   }
   console.error('Server-Fehler:', err);

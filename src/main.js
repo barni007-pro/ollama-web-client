@@ -2313,6 +2313,7 @@ if (typeof EventSource !== 'undefined') {
       if (!ct.includes('text/plain')) return;
       const body = (await res.text()).trim();
       if (body !== 'ok') return;
+      if (res.headers.get('x-auto-shutdown') === '0') return;
 
       const session = new EventSource('/__session');
       const closeSession = () => {

@@ -51,11 +51,23 @@ if docker ps -a --format '{{.Names}}' | grep -Fxq "${CONTAINER_NAME}"; then
 fi
 
 echo "==> Starte neuen Container '${CONTAINER_NAME}' auf Port ${HOST_PORT} ..."
-docker run -d \
-    --name "${CONTAINER_NAME}" \
-    --restart unless-stopped \
-    -p "${HOST_PORT}:${CONTAINER_PORT}" \
-    "${IMAGE_NAME}:latest"
+DOCKER_RUN_ARGS=(
+    -d
+    --name "${CONTAINER_NAME}"
+    --restart unless-stopped
+    --add-host=host.docker.internal:host-gateway
+    -p "${HOST_PORT}:${CONTAINER_PORT}"
+)
+
+if [ -n "${PROXY_URL}" ]; then
+    DOCKER_RUN_ARGS+=(
+        -e "HTTP_PROXY=${PROXY_URL}"
+        -e "HTTPS_PROXY=${PROXY_URL}"
+        -e "NO_PROXY=${NO_PROXY}"
+    )
+fi
+
+docker run "${DOCKER_RUN_ARGS[@]}" "${IMAGE_NAME}:latest"
 
 echo ""
 echo "Fertig! Container '${CONTAINER_NAME}' läuft."

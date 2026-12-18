@@ -7,6 +7,12 @@ export const debugHooks = {
   onError: null,     // (method, url, error) => void
 };
 
+/** Prüft, ob ein Hostname eine lokale Loopback-Adresse ist (localhost / 127.x.x.x / ::1). */
+function isLoopbackHost(hostname) {
+  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  return host === 'localhost' || host === '::1' || host === '127.0.0.1' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
+}
+
 export class OllamaClient {
   constructor(baseUrl, options = '') {
     this.baseUrl = baseUrl.replace(/\/+$/, '');
@@ -28,13 +34,22 @@ export class OllamaClient {
     return headers;
   }
 
-  /** Prüft, ob für diese Ziel-URL der lokale CORS-Proxy genutzt werden soll. */
+  /** Prüft, ob für diese Ziel-URL der lokale/serverseitige CORS-Proxy genutzt werden soll. */
   shouldUseProxy() {
     if (this.proxyAvailable === false) return false;
     if (!/^https?:\/\//i.test(this.baseUrl)) return false;
     if (typeof window === 'undefined' || !window.location?.origin) return false;
     try {
-      return new URL(this.baseUrl).origin !== window.location.origin;
+      const targetUrl = new URL(this.baseUrl);
+      const pageUrl = new URL(window.location.href);
+      if (targetUrl.origin === pageUrl.origin) return false;
+      // Wenn die Web-App auf einem entfernten Host (z. B. Synology/Docker) läuft, zeigt
+      // localhost/127.0.0.1 aus Sicht des Remote-Proxys auf den Container statt auf den Client-PC.
+      // Solche Ziele daher direkt vom Browser aus ansprechen.
+      if (isLoopbackHost(targetUrl.hostname) && !isLoopbackHost(pageUrl.hostname)) {
+        return false;
+      }
+      return true;
     } catch {
       return false;
     }

@@ -32,12 +32,20 @@ COPY public ./public
 
 RUN npm run build
 
-# Stage 2: Auslieferung über Nginx (ohne Proxy-Zugangsdaten im finalen Image)
-FROM nginx:alpine AS runtime
+# Stage 2: Auslieferung über Node.js (server.mjs inkl. /ollama-proxy, ohne Proxy-Zugangsdaten im Image)
+FROM node:20-alpine AS runtime
 
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=builder /app/dist /usr/share/nginx/html
+WORKDIR /app
+
+COPY server.mjs ollamaProxy.mjs pythonRunner.mjs ./
+COPY --from=builder /app/dist ./dist
+
+ENV NODE_ENV=production \
+    HOST=0.0.0.0 \
+    PORT=80 \
+    AUTO_SHUTDOWN=0 \
+    DISABLE_LOCAL_TOOLS=1
 
 EXPOSE 80
 
-CMD ["nginx", "-g", "daemon off;"]
+CMD ["node", "server.mjs"]
