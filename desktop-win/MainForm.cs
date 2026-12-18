@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Drawing;
+using System.Text.Json;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -10,10 +11,17 @@ internal sealed class MainForm : Form
 {
     private readonly LocalServer _server;
     private readonly WebView2 _webView;
+    private readonly string _appDataDir;
+    private readonly string _windowStateFile;
+    private bool _allowClose;
 
     public MainForm(LocalServer server)
     {
         _server = server;
+        _appDataDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "OllamaWebClient");
+        _windowStateFile = Path.Combine(_appDataDir, "window.json");
 
         Text = "Ollama Web Client";
         Width = 1360;
@@ -21,6 +29,7 @@ internal sealed class MainForm : Form
         MinimumSize = new Size(820, 560);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(15, 23, 42);
+        RestoreWindowState();
 
         try
         {
@@ -39,16 +48,84 @@ internal sealed class MainForm : Form
         Controls.Add(_webView);
 
         Load += async (_, _) => await InitializeWebViewAsync();
+        FormClosing += OnFormClosingAsync;
+    }
+
+    private async void OnFormClosingAsync(object? sender, FormClosingEventArgs e)
+    {
+        SaveWindowState();
+
+        if (_allowClose || _webView.CoreWebView2 is null)
+        {
+            return;
+        }
+
+        // WebView2 sauber entladen, damit Chromium localStorage zuverlässig auf die Platte schreibt
+        e.Cancel = true;
+        _allowClose = true;
+        try
+        {
+            _webView.CoreWebView2.Navigate("about:blank");
+            await Task.Delay(250);
+            _webView.Dispose();
+        }
+        catch
+        {
+            // ignorieren
+        }
+        Close();
+    }
+
+    private void RestoreWindowState()
+    {
+        try
+        {
+            if (!File.Exists(_windowStateFile)) return;
+            using var doc = JsonDocument.Parse(File.ReadAllText(_windowStateFile));
+            var root = doc.RootElement;
+            if (root.TryGetProperty("width", out var w) && root.TryGetProperty("height", out var h))
+            {
+                var width = Math.Clamp(w.GetInt32(), MinimumSize.Width, 3840);
+                var height = Math.Clamp(h.GetInt32(), MinimumSize.Height, 2160);
+                Width = width;
+                Height = height;
+            }
+            if (root.TryGetProperty("maximized", out var max) && max.GetBoolean())
+            {
+                WindowState = FormWindowState.Maximized;
+            }
+        }
+        catch
+        {
+            // Standardgröße behalten
+        }
+    }
+
+    private void SaveWindowState()
+    {
+        try
+        {
+            Directory.CreateDirectory(_appDataDir);
+            var bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            var json = JsonSerializer.Serialize(new
+            {
+                width = bounds.Width,
+                height = bounds.Height,
+                maximized = WindowState == FormWindowState.Maximized,
+            });
+            File.WriteAllText(_windowStateFile, json);
+        }
+        catch
+        {
+            // ignorieren
+        }
     }
 
     private async Task InitializeWebViewAsync()
     {
         try
         {
-            var userDataFolder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "OllamaWebClient",
-                "WebView2");
+            var userDataFolder = Path.Combine(_appDataDir, "WebView2");
             Directory.CreateDirectory(userDataFolder);
 
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataFolder);

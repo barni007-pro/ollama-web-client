@@ -11,7 +11,9 @@ namespace OllamaWebClient;
 
 internal sealed class LocalServer : IDisposable
 {
-    private const int DefaultPort = 4173;
+    // Eigener fester Port für die Desktop-App (kollidiert nicht mit node server.mjs auf 4173),
+    // damit die WebView2-Origin (und damit localStorage) bei jedem Neustart garantiert identisch bleibt.
+    private const int DefaultPort = 4179;
     private const int MaxBodyBytes = 2 * 1024 * 1024;
     private const int MinTimeoutMs = 100;
     private const int MaxTimeoutMs = 120_000;
