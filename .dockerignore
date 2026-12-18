@@ -9,3 +9,4 @@ help_start.txt
 *.ps1
 *.command
 nginx.conf
+desktop-win
