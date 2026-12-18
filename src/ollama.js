@@ -21,6 +21,7 @@ export class OllamaClient {
     this.proxyAuth = (opts.proxyAuth ?? '').trim();
     this.onProxyAuthRequired = typeof opts.onProxyAuthRequired === 'function' ? opts.onProxyAuthRequired : null;
     this.proxyAvailable = null; // null = unbekannt, true = verfügbar, false = direkt verbinden
+    this.preferProxyOnRemote = false; // merkt sich bei Remote-Hosting, wenn Direktzugriff an CORS scheiterte
   }
 
   /** Erstellt Request-Header inkl. optionalem Authorization-Header. */
@@ -34,8 +35,18 @@ export class OllamaClient {
     return headers;
   }
 
-  /** Prüft, ob für diese Ziel-URL der lokale/serverseitige CORS-Proxy genutzt werden soll. */
-  shouldUseProxy() {
+  /** Prüft, ob die Web-App selbst lokal (localhost / 127.x.x.x / ::1) ausgeliefert wird. */
+  isLocalPage() {
+    if (typeof window === 'undefined' || !window.location?.href) return false;
+    try {
+      return isLoopbackHost(new URL(window.location.href).hostname);
+    } catch {
+      return false;
+    }
+  }
+
+  /** Prüft, ob für diese Ziel-URL grundsätzlich der serverseitige /ollama-proxy genutzt werden darf. */
+  canUseProxy() {
     if (this.proxyAvailable === false) return false;
     if (!/^https?:\/\//i.test(this.baseUrl)) return false;
     if (typeof window === 'undefined' || !window.location?.origin) return false;
@@ -45,7 +56,7 @@ export class OllamaClient {
       if (targetUrl.origin === pageUrl.origin) return false;
       // Wenn die Web-App auf einem entfernten Host (z. B. Synology/Docker) läuft, zeigt
       // localhost/127.0.0.1 aus Sicht des Remote-Proxys auf den Container statt auf den Client-PC.
-      // Solche Ziele daher direkt vom Browser aus ansprechen.
+      // Solche Ziele daher immer direkt vom Browser aus ansprechen.
       if (isLoopbackHost(targetUrl.hostname) && !isLoopbackHost(pageUrl.hostname)) {
         return false;
       }
@@ -55,7 +66,52 @@ export class OllamaClient {
     }
   }
 
-  /** Sendet einen Request (bei externen URLs automatisch über /ollama-proxy zur CORS-Vermeidung). */
+  /** Prüft, ob der Proxy vorrangig vor einem direkten Browser-Fetch genutzt werden soll. */
+  shouldUseProxy() {
+    if (!this.canUseProxy()) return false;
+    // Lokal (server.mjs / Vite auf demselben PC) immer zuerst über den lokalen Proxy gehen.
+    // Auf einem entfernten Host (z. B. Synology-Docker) zuerst direkt vom Client-PC versuchen
+    // (damit Intranet-/VPN-Server direkt erreichbar bleiben) und bei CORS/Netzwerkfehler
+    // automatisch auf /ollama-proxy zurückfallen.
+    return this.isLocalPage() || this.preferProxyOnRemote;
+  }
+
+  /** Führt einen Request über /ollama-proxy aus; gibt null zurück, wenn kein Proxy existiert. */
+  async requestViaProxy(path, directHeaders, buildOpts) {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const proxyHeaders = { ...directHeaders, 'X-Ollama-Target': this.baseUrl };
+      if (this.proxyAuth) {
+        proxyHeaders['X-Proxy-Authorization'] = this.proxyAuth;
+      }
+      const proxyRes = await fetch(`/ollama-proxy${path}`, buildOpts(proxyHeaders));
+      if (proxyRes.headers?.get?.('x-ollama-proxy') === '1') {
+        this.proxyAvailable = true;
+        if (
+          proxyRes.headers.get('x-ollama-proxy-auth-required') === '1'
+          && this.onProxyAuthRequired
+          && attempt < 2
+        ) {
+          const proxyHost = proxyRes.headers.get('x-ollama-proxy-host') || '';
+          const proxyUser = proxyRes.headers.get('x-ollama-proxy-user') || '';
+          const authHeader = await this.onProxyAuthRequired({
+            proxyHost,
+            proxyUser,
+            retry: attempt > 0 || Boolean(this.proxyAuth),
+          });
+          if (!authHeader) return proxyRes;
+          this.proxyAuth = authHeader;
+          continue;
+        }
+        return proxyRes;
+      }
+      // Proxy-Endpunkt nicht vorhanden (z. B. reines statisches Hosting)
+      this.proxyAvailable = false;
+      return null;
+    }
+    return null;
+  }
+
+  /** Sendet einen Request (lokal über /ollama-proxy; auf Remote-Hosts direkt mit automatischem Proxy-Fallback). */
   async request(path, { method, headers: extraHeaders, body, signal, timeoutMs } = {}) {
     const directHeaders = this.buildHeaders(extraHeaders);
     const buildOpts = (headers) => {
@@ -72,40 +128,30 @@ export class OllamaClient {
     };
 
     if (this.shouldUseProxy()) {
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        const proxyHeaders = { ...directHeaders, 'X-Ollama-Target': this.baseUrl };
-        if (this.proxyAuth) {
-          proxyHeaders['X-Proxy-Authorization'] = this.proxyAuth;
-        }
-        const proxyRes = await fetch(`/ollama-proxy${path}`, buildOpts(proxyHeaders));
-        if (proxyRes.headers?.get?.('x-ollama-proxy') === '1') {
-          this.proxyAvailable = true;
-          if (
-            proxyRes.headers.get('x-ollama-proxy-auth-required') === '1'
-            && this.onProxyAuthRequired
-            && attempt < 2
-          ) {
-            const proxyHost = proxyRes.headers.get('x-ollama-proxy-host') || '';
-            const proxyUser = proxyRes.headers.get('x-ollama-proxy-user') || '';
-            const authHeader = await this.onProxyAuthRequired({
-              proxyHost,
-              proxyUser,
-              retry: attempt > 0 || Boolean(this.proxyAuth),
-            });
-            if (!authHeader) return proxyRes;
-            this.proxyAuth = authHeader;
-            continue;
-          }
-          return proxyRes;
-        }
-        // Proxy-Endpunkt nicht vorhanden (z. B. reines statisches Hosting) -> direkt versuchen
-        this.proxyAvailable = false;
-        break;
-      }
+      const proxyRes = await this.requestViaProxy(path, directHeaders, buildOpts);
+      if (proxyRes) return proxyRes;
     }
 
     const directOpts = buildOpts(directHeaders);
-    return fetch(`${this.baseUrl}${path}`, Object.keys(directOpts).length > 0 ? directOpts : undefined);
+    try {
+      return await fetch(`${this.baseUrl}${path}`, Object.keys(directOpts).length > 0 ? directOpts : undefined);
+    } catch (directErr) {
+      // Bei manuellem Abbruch oder Timeout keinen Proxy-Fallback erzwingen
+      const isAbortOrTimeout =
+        Boolean(signal?.aborted)
+        || directErr?.name === 'AbortError'
+        || directErr?.name === 'TimeoutError';
+      if (!isAbortOrTimeout && !this.shouldUseProxy() && this.canUseProxy()) {
+        const proxyRes = await this.requestViaProxy(path, directHeaders, buildOpts);
+        if (proxyRes) {
+          if (proxyRes.ok) {
+            this.preferProxyOnRemote = true;
+          }
+          return proxyRes;
+        }
+      }
+      throw directErr;
+    }
   }
 
   /** Extrahiert eine lesbare Fehlermeldung aus einer fehlgeschlagenen HTTP-Antwort. */
