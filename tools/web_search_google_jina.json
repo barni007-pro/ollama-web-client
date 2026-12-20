@@ -1,6 +1,7 @@
 {
   "id": "web_search_google_jina_v1",
   "version": 1,
+  "toolVersion": "1.0.0",
   "enabled": true,
   "timeoutMs": 60000,
   "systemHint": "Nutze das Tool web_search_google_jina für aktuelle Google-/Web-Suchen und Nachrichten.",

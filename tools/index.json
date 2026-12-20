@@ -1,0 +1,194 @@
+{
+  "format": "ollama-web-client-tool-catalog",
+  "version": 1,
+  "updatedAt": "2026-12-20",
+  "tools": [
+    {
+      "id": "default_calculate",
+      "name": "calculate",
+      "toolVersion": "1.0.0",
+      "runtime": "javascript",
+      "requireConfirmation": false,
+      "category": "utility",
+      "description": "Berechnet einen mathematischen Ausdruck (z. B. \"(12.5 * 4) + Math.sqrt(81)\") und liefert das exakte Ergebnis.",
+      "file": "calculate.json",
+      "minAppVersion": "1.6.0"
+    },
+    {
+      "id": "coding_copy_path_v1",
+      "name": "coding_copy_path",
+      "toolVersion": "1.0.0",
+      "runtime": "python",
+      "requireConfirmation": true,
+      "category": "coding",
+      "description": "Kopiert eine Datei oder ein Verzeichnis (rekursiv) an einen neuen Pfad innerhalb des Workspaces.",
+      "file": "coding_copy_path.json",
+      "minAppVersion": "1.6.0"
+    },
+    {
+      "id": "coding_delete_path_v1",
+      "name": "coding_delete_path",
+      "toolVersion": "1.0.0",
+      "runtime": "python",
+      "requireConfirmation": true,
+      "category": "coding",
+      "description": "Löscht eine Datei oder ein Verzeichnis (mit Schutz gegen das Löschen von Laufwerks-Roots oder Home-Ordner).",
+      "file": "coding_delete_path.json",
+      "minAppVersion": "1.6.0"
+    },
+    {
+      "id": "coding_edit_file_v1",
+      "name": "coding_edit_file",
+      "toolVersion": "1.0.0",
+      "runtime": "python",
+      "requireConfirmation": true,
+      "category": "coding",
+      "description": "Ersetzt einen exakten Textblock in einer bestehenden Datei und gibt einen Unified-Diff zurück.",
+      "file": "coding_edit_file.json",
+      "minAppVersion": "1.6.0"
+    },
+    {
+      "id": "coding_find_files_v1",
+      "name": "coding_find_files",
+      "toolVersion": "1.0.0",
+      "runtime": "python",
+      "requireConfirmation": false,
+      "category": "coding",
+      "description": "Sucht rekursiv nach Dateien anhand eines Glob-/Namensmusters.",
+      "file": "coding_find_files.json",
+      "minAppVersion": "1.6.0"
+    },
+    {
+      "id": "coding_grep_search_v1",
+      "name": "coding_grep_search",
+      "toolVersion": "1.0.0",
+      "runtime": "python",
+      "requireConfirmation": false,
+      "category": "coding",
+      "description": "Durchsucht Dateien nach Text oder regulären Ausdrücken und liefert Datei, Zeilennummer und Zeile zurück.",
+      "file": "coding_grep_search.json",
+      "minAppVersion": "1.6.0"
+    },
+    {
+      "id": "coding_list_dir_v1",
+      "name": "coding_list_dir",
+      "toolVersion": "1.0.0",
+      "runtime": "python",
+      "requireConfirmation": false,
+      "category": "coding",
+      "description": "Liest den Verzeichnisbaum eines lokalen Ordners (mit Tiefen- und Eintragsbegrenzung).",
+      "file": "coding_list_dir.json",
+      "minAppVersion": "1.6.0"
+    },
+    {
+      "id": "coding_move_path_v1",
+      "name": "coding_move_path",
+      "toolVersion": "1.0.0",
+      "runtime": "python",
+      "requireConfirmation": true,
+      "category": "coding",
+      "description": "Verschiebt oder benennt eine Datei oder ein Verzeichnis um (mit Workspace-Schutz und optionalem Überschreiben).",
+      "file": "coding_move_path.json",
+      "minAppVersion": "1.6.0"
+    },
+    {
+      "id": "coding_read_file_v1",
+      "name": "coding_read_file",
+      "toolVersion": "1.0.0",
+      "runtime": "python",
+      "requireConfirmation": false,
+      "category": "coding",
+      "description": "Liest eine lokale Textdatei vollständig oder in einem angegebenen Zeilenbereich mit Zeilennummern.",
+      "file": "coding_read_file.json",
+      "minAppVersion": "1.6.0"
+    },
+    {
+      "id": "coding_run_powershell_v1",
+      "name": "coding_run_powershell",
+      "toolVersion": "1.0.0",
+      "runtime": "python",
+      "requireConfirmation": true,
+      "category": "coding",
+      "description": "Führt ein PowerShell-Kommando lokal aus und liefert Exit-Code, stdout und stderr als JSON zurück.",
+      "file": "coding_run_powershell.json",
+      "minAppVersion": "1.6.0"
+    },
+    {
+      "id": "coding_write_file_v1",
+      "name": "coding_write_file",
+      "toolVersion": "1.0.0",
+      "runtime": "python",
+      "requireConfirmation": true,
+      "category": "coding",
+      "description": "Erstellt eine Datei, überschreibt sie oder hängt Text an (legt fehlende Ordner auf Wunsch an).",
+      "file": "coding_write_file.json",
+      "minAppVersion": "1.6.0"
+    },
+    {
+      "id": "default_get_current_time",
+      "name": "get_current_time",
+      "toolVersion": "1.0.0",
+      "runtime": "javascript",
+      "requireConfirmation": false,
+      "category": "utility",
+      "description": "Gibt das aktuelle Datum, die Uhrzeit, den Wochentag und die Zeitzone zurück.",
+      "file": "get_current_time.json",
+      "minAppVersion": "1.6.0"
+    },
+    {
+      "id": "graphhopper_v1",
+      "name": "graphhopper",
+      "toolVersion": "1.0.0",
+      "runtime": "javascript",
+      "requireConfirmation": false,
+      "category": "web",
+      "description": "Plant Routen (Directions API), optimiert die Reihenfolge mehrerer Stopps (Route Optimization / VRP API) und löst Adressen in Koordinaten auf (Geocoding API) über GraphHopper.",
+      "file": "graphhopper.json",
+      "minAppVersion": "1.6.0"
+    },
+    {
+      "id": "read_webpage_v1",
+      "name": "read_webpage",
+      "toolVersion": "1.0.0",
+      "runtime": "javascript",
+      "requireConfirmation": false,
+      "category": "web",
+      "description": "Liest den Textinhalt einer Webseite (URL) aus und liefert ihn bereinigt als Markdown/Text zurück.",
+      "file": "read_webpage.json",
+      "minAppVersion": "1.6.0"
+    },
+    {
+      "id": "web_search_v1",
+      "name": "web_search",
+      "toolVersion": "1.0.0",
+      "runtime": "javascript",
+      "requireConfirmation": false,
+      "category": "web",
+      "description": "Führt eine Web- und Nachrichtensuche durch und liefert strukturierte Treffer (Typ, Datum, Titel, URL, Textauszug).",
+      "file": "web_search.json",
+      "minAppVersion": "1.6.0"
+    },
+    {
+      "id": "web_search_google_jina_v1",
+      "name": "web_search_google_jina",
+      "toolVersion": "1.0.0",
+      "runtime": "javascript",
+      "requireConfirmation": false,
+      "category": "web",
+      "description": "Alternative Web- und Nachrichtensuche (unterstützt Serper.dev/Google, Jina Search und Wikipedia als Fallback).",
+      "file": "web_search_google_jina.json",
+      "minAppVersion": "1.6.0"
+    },
+    {
+      "id": "wikipedia_v1",
+      "name": "wikipedia",
+      "toolVersion": "1.0.0",
+      "runtime": "javascript",
+      "requireConfirmation": false,
+      "category": "web",
+      "description": "Schlägt ein Thema in Wikipedia nach und liefert den bereinigten Artikeltext (oder die Einleitung), die Artikel-URL sowie verwandte Treffer zurück.",
+      "file": "wikipedia.json",
+      "minAppVersion": "1.6.0"
+    }
+  ]
+}

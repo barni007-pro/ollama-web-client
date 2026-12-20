@@ -1,5 +1,7 @@
 // Persistenz, Validierung und JSON-Import/-Export für client-seitige Tools
 
+import getCurrentTimeTool from '../tools/get_current_time.json';
+import calculateTool from '../tools/calculate.json';
 import webSearchGoogleJinaTool from '../tools/web_search_google_jina.json';
 import readWebpageTool from '../tools/read_webpage.json';
 import wikipediaTool from '../tools/wikipedia.json';
@@ -10,6 +12,8 @@ import codingGrepSearchTool from '../tools/coding_grep_search.json';
 import codingReadFileTool from '../tools/coding_read_file.json';
 import codingWriteFileTool from '../tools/coding_write_file.json';
 import codingEditFileTool from '../tools/coding_edit_file.json';
+import codingMovePathTool from '../tools/coding_move_path.json';
+import codingCopyPathTool from '../tools/coding_copy_path.json';
 import codingDeletePathTool from '../tools/coding_delete_path.json';
 import codingRunPowershellTool from '../tools/coding_run_powershell.json';
 
@@ -17,9 +21,39 @@ export const TOOLS_STORAGE_KEY = 'ollama_custom_tools';
 export const TOOLS_ENABLED_STORAGE_KEY = 'ollama_tools_enabled';
 export const CODING_WORKSPACE_STORAGE_KEY = 'ollama_coding_workspace_root';
 export const TOOL_NAME_REGEX = /^[a-zA-Z0-9_-]+$/;
+export const TOOL_VERSION_REGEX = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+export const DEFAULT_TOOL_VERSION = '1.0.0';
 export const DEFAULT_TIMEOUT_MS = 5000;
 export const MIN_TIMEOUT_MS = 100;
 export const MAX_TIMEOUT_MS = 120000;
+
+/** Normalisiert eine SemVer-Tool-Version (z. B. "1.2.0"). */
+export function normalizeToolVersion(raw) {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim().replace(/^v/i, '');
+    if (TOOL_VERSION_REGEX.test(trimmed)) return trimmed;
+    if (/^\d+\.\d+$/.test(trimmed)) return `${trimmed}.0`;
+    if (/^\d+$/.test(trimmed)) return `${trimmed}.0.0`;
+  }
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw > 0) {
+    return `${raw}.0.0`;
+  }
+  return DEFAULT_TOOL_VERSION;
+}
+
+/** Vergleicht zwei SemVer-Strings (-1 wenn a < b, 0 wenn gleich, 1 wenn a > b). */
+export function compareSemver(a, b) {
+  const parse = (v) => {
+    const clean = normalizeToolVersion(v).split('-')[0];
+    return clean.split('.').map((n) => parseInt(n, 10) || 0);
+  };
+  const pa = parse(a);
+  const pb = parse(b);
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1;
+  }
+  return 0;
+}
 
 export function generateToolId() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -31,90 +65,8 @@ export function generateToolId() {
 /** Beispiel-Tools für den ersten Start */
 export function createDefaultTools() {
   return [
-    {
-      id: 'default_get_current_time',
-      version: 1,
-      enabled: true,
-      timeoutMs: 5000,
-      systemHint: 'Nutze das Tool get_current_time, wenn nach dem aktuellen Datum, Wochentag oder der aktuellen Uhrzeit gefragt wird.',
-      schema: {
-        type: 'function',
-        function: {
-          name: 'get_current_time',
-          description: 'Gibt das aktuelle Datum, die Uhrzeit, den Wochentag und die Zeitzone zurück.',
-          parameters: {
-            type: 'object',
-            properties: {
-              timezone: {
-                type: 'string',
-                description: 'Optionale IANA-Zeitzone, z. B. "Europe/Berlin" oder "UTC". Leer lassen für lokale Zeitzone.',
-              },
-            },
-            required: [],
-          },
-        },
-      },
-      script: `// Zugriff auf Parameter über \`args\`
-const now = new Date();
-const tz = (args && typeof args.timezone === 'string' && args.timezone.trim())
-  ? args.timezone.trim()
-  : Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-const formatted = new Intl.DateTimeFormat('de-DE', {
-  timeZone: tz,
-  dateStyle: 'full',
-  timeStyle: 'long',
-}).format(now);
-
-return {
-  iso: now.toISOString(),
-  timezone: tz,
-  formatted,
-  unixTimestamp: Math.floor(now.getTime() / 1000),
-};`,
-    },
-    {
-      id: 'default_calculate',
-      version: 1,
-      enabled: true,
-      timeoutMs: 5000,
-      systemHint: 'Nutze das Tool calculate für exakte mathematische Berechnungen statt im Kopf zu rechnen.',
-      schema: {
-        type: 'function',
-        function: {
-          name: 'calculate',
-          description: 'Berechnet einen mathematischen Ausdruck (z. B. "(12.5 * 4) + Math.sqrt(81)") und liefert das exakte Ergebnis.',
-          parameters: {
-            type: 'object',
-            properties: {
-              expression: {
-                type: 'string',
-                description: 'Der mathematische Ausdruck in JavaScript-Syntax, z. B. "2 ** 10 + 42" oder "Math.sin(Math.PI / 2)".',
-              },
-            },
-            required: ['expression'],
-          },
-        },
-      },
-      script: `const expr = String(args?.expression ?? '').trim();
-if (!expr) {
-  throw new Error('Parameter "expression" darf nicht leer sein.');
-}
-
-// Nur sichere mathematische Zeichen und Math-Aufrufe zulassen
-const stripped = expr.replace(/Math\\.(abs|acos|asin|atan|atan2|cbrt|ceil|cos|exp|floor|hypot|log|log10|log2|max|min|pow|round|sign|sin|sqrt|tan|trunc|PI|E)\\b/g, '');
-if (!/^[0-9+\\-*/().,\\s%^eE]+$/.test(stripped)) {
-  throw new Error('Ungültige Zeichen im mathematischen Ausdruck.');
-}
-
-const fn = new Function('"use strict"; return (' + expr + ');');
-const result = fn();
-if (typeof result !== 'number' || !Number.isFinite(result)) {
-  throw new Error('Ergebnis ist keine endliche Zahl.');
-}
-
-return { expression: expr, result };`,
-    },
+    normalizeTool(getCurrentTimeTool),
+    normalizeTool(calculateTool),
     normalizeTool({ ...webSearchGoogleJinaTool, enabled: true }),
     normalizeTool(readWebpageTool),
     normalizeTool(wikipediaTool),
@@ -125,6 +77,8 @@ return { expression: expr, result };`,
     normalizeTool(codingReadFileTool),
     normalizeTool(codingWriteFileTool),
     normalizeTool(codingEditFileTool),
+    normalizeTool(codingMovePathTool),
+    normalizeTool(codingCopyPathTool),
     normalizeTool(codingDeletePathTool),
     normalizeTool(codingRunPowershellTool),
   ];
@@ -165,10 +119,13 @@ export function normalizeTool(raw) {
   timeoutMs = Math.max(MIN_TIMEOUT_MS, Math.min(MAX_TIMEOUT_MS, Math.round(timeoutMs)));
 
   const runtime = raw.runtime === 'python' ? 'python' : 'javascript';
+  const toolVersion = normalizeToolVersion(raw.toolVersion ?? DEFAULT_TOOL_VERSION);
 
   return {
     id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : generateToolId(),
     version: Number.isInteger(raw.version) && raw.version > 0 ? raw.version : 1,
+    toolVersion,
+    customized: Boolean(raw.customized),
     enabled: raw.enabled !== false,
     requireConfirmation: Boolean(raw.requireConfirmation),
     runtime,
@@ -411,4 +368,38 @@ export function importTools(importedList) {
 
   saveTools(existing);
   return { tools: existing, added, updated };
+}
+
+/**
+ * Installiert oder aktualisiert ein Tool aus dem Online-Katalog.
+ * Bei einem Update bleiben die bestehende ID und der enabled-Status erhalten;
+ * das customized-Flag wird zurückgesetzt.
+ */
+export function installCatalogTool(rawTool, { preserveEnabled = true } = {}) {
+  const normalized = normalizeTool({ ...rawTool, customized: false });
+  const err = validateTool(normalized);
+  if (err) throw new Error(err);
+
+  const existing = loadTools();
+  const byId = existing.findIndex((t) => t.id === normalized.id);
+  const byName = existing.findIndex(
+    (t) => t.schema.function.name === normalized.schema.function.name,
+  );
+  const targetIdx = byId >= 0 ? byId : byName;
+
+  let action = 'installed';
+  if (targetIdx >= 0) {
+    const prev = existing[targetIdx];
+    normalized.id = prev.id;
+    if (preserveEnabled) {
+      normalized.enabled = prev.enabled;
+    }
+    existing[targetIdx] = normalized;
+    action = 'updated';
+  } else {
+    existing.push(normalized);
+  }
+
+  saveTools(existing);
+  return { tools: existing, tool: normalized, action };
 }

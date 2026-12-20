@@ -1,6 +1,7 @@
 {
   "id": "wikipedia_v1",
   "version": 1,
+  "toolVersion": "1.0.0",
   "enabled": true,
   "timeoutMs": 20000,
   "systemHint": "Nutze das Tool wikipedia, wenn nach enzyklopädischem Wissen, Definitionen, historischen Ereignissen, Personen, Orten oder technischen Konzepten gefragt wird.",

@@ -1,6 +1,7 @@
 {
   "id": "coding_write_file_v1",
   "version": 1,
+  "toolVersion": "1.0.0",
   "enabled": false,
   "requireConfirmation": true,
   "runtime": "python",

@@ -1,6 +1,7 @@
 {
   "id": "graphhopper_v1",
   "version": 1,
+  "toolVersion": "1.0.0",
   "enabled": true,
   "timeoutMs": 45000,
   "systemHint": "Nutze das Tool graphhopper für Routenplanung (A nach B inkl. Zwischenstopps), Entfernungs- und Fahrzeitberechnungen, Abbiegehinweise, Geocoding sowie Routenoptimierung (optimale Reihenfolge mehrerer Stopps / Tourenplanung).",

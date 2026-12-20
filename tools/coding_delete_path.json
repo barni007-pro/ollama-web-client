@@ -1,6 +1,7 @@
 {
   "id": "coding_delete_path_v1",
   "version": 1,
+  "toolVersion": "1.0.0",
   "enabled": false,
   "requireConfirmation": true,
   "runtime": "python",

@@ -1,6 +1,7 @@
 {
   "id": "coding_list_dir_v1",
   "version": 1,
+  "toolVersion": "1.0.0",
   "enabled": false,
   "requireConfirmation": false,
   "runtime": "python",

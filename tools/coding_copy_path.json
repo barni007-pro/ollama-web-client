@@ -1,0 +1,43 @@
+{
+  "id": "coding_copy_path_v1",
+  "version": 1,
+  "toolVersion": "1.0.0",
+  "enabled": false,
+  "requireConfirmation": true,
+  "runtime": "python",
+  "timeoutMs": 20000,
+  "systemHint": "Nutze coding_copy_path, um Dateien oder Verzeichnisse innerhalb des Workspaces zu kopieren (z. B. für Backups, Vorlagen oder Binärdateien).",
+  "schema": {
+    "type": "function",
+    "function": {
+      "name": "coding_copy_path",
+      "description": "Kopiert eine Datei oder ein Verzeichnis (rekursiv) an einen neuen Pfad innerhalb des Workspaces.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "Quellpfad der zu kopierenden Datei oder des Ordners."
+          },
+          "destination": {
+            "type": "string",
+            "description": "Zielpfad für die Kopie."
+          },
+          "overwrite": {
+            "type": "boolean",
+            "description": "Vorhandenes Ziel überschreiben (Standard: false)."
+          },
+          "create_dirs": {
+            "type": "boolean",
+            "description": "Fehlende Ziel-Elternverzeichnisse automatisch anlegen (Standard: true)."
+          }
+        },
+        "required": [
+          "source",
+          "destination"
+        ]
+      }
+    }
+  },
+  "script": "import json\nimport shutil\nimport os\nfrom pathlib import Path\n\ndef resolve_safe_path(raw_path, default=\".\"):\n    p = str(raw_path or \"\").strip() or default\n    target = Path(p).expanduser()\n    if not target.is_absolute():\n        target = Path.cwd() / target\n    resolved = target.resolve()\n    ws_root = os.environ.get(\"CODING_WORKSPACE_ROOT\", \"\").strip()\n    if ws_root:\n        root_resolved = Path(ws_root).expanduser().resolve()\n        try:\n            resolved.relative_to(root_resolved)\n        except ValueError:\n            raise ValueError(f\"Pfad liegt außerhalb von CODING_WORKSPACE_ROOT ({root_resolved}): {resolved}\")\n    return resolved\n\ndef is_forbidden(target):\n    forbidden = {\n        target.anchor and Path(target.anchor).resolve(),\n        Path.home().resolve(),\n        Path.cwd().resolve(),\n    }\n    return target in forbidden or target.parent == target\n\ndef main():\n    try:\n        raw_src = str(args.get(\"source\") or \"\").strip()\n        raw_dst = str(args.get(\"destination\") or \"\").strip()\n        if not raw_src or not raw_dst:\n            print(json.dumps({\"error\": \"Parameter 'source' und 'destination' dürfen nicht leer sein.\"}, ensure_ascii=False))\n            return\n\n        overwrite = bool(args.get(\"overwrite\", False))\n        create_dirs = bool(args.get(\"create_dirs\", True))\n\n        src = resolve_safe_path(raw_src)\n        dst = resolve_safe_path(raw_dst)\n\n        if is_forbidden(dst):\n            print(json.dumps({\"error\": f\"Sicherheits-Block: Zielpfad darf nicht überschrieben werden: {dst}\"}, ensure_ascii=False))\n            return\n\n        if not src.exists():\n            print(json.dumps({\"error\": f\"Quelle existiert nicht: {src}\"}, ensure_ascii=False))\n            return\n\n        if src == dst:\n            print(json.dumps({\"error\": \"Quelle und Ziel sind identisch.\"}, ensure_ascii=False))\n            return\n\n        if src.is_dir():\n            try:\n                dst.relative_to(src)\n                print(json.dumps({\"error\": \"Ein Verzeichnis kann nicht in sich selbst kopiert werden.\"}, ensure_ascii=False))\n                return\n            except ValueError:\n                pass\n\n        if dst.exists() or dst.is_symlink():\n            if not overwrite:\n                print(json.dumps({\"error\": f\"Ziel existiert bereits (setze overwrite=true zum Überschreiben): {dst}\"}, ensure_ascii=False))\n                return\n            if dst.is_dir() and not dst.is_symlink():\n                shutil.rmtree(dst)\n            else:\n                dst.unlink()\n\n        if create_dirs:\n            dst.parent.mkdir(parents=True, exist_ok=True)\n        elif not dst.parent.exists():\n            print(json.dumps({\"error\": f\"Ziel-Verzeichnis existiert nicht: {dst.parent}\"}, ensure_ascii=False))\n            return\n\n        if src.is_dir():\n            shutil.copytree(src, dst)\n            kind = \"directory\"\n        else:\n            shutil.copy2(src, dst)\n            kind = \"file\"\n\n        print(json.dumps({\n            \"ok\": True,\n            \"source\": str(src),\n            \"destination\": str(dst),\n            \"type\": kind,\n        }, indent=2, ensure_ascii=False))\n    except Exception as exc:\n        print(json.dumps({\"error\": str(exc)}, ensure_ascii=False))\n\nmain()\n"
+}

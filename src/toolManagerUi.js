@@ -13,11 +13,20 @@ import {
   serializeAllToolsForExport,
   parseImportedToolsJson,
   importTools,
+  installCatalogTool,
+  normalizeToolVersion,
   TOOL_NAME_REGEX,
+  TOOL_VERSION_REGEX,
+  DEFAULT_TOOL_VERSION,
   DEFAULT_TIMEOUT_MS,
   MIN_TIMEOUT_MS,
   MAX_TIMEOUT_MS,
 } from './toolStorage.js';
+import {
+  fetchToolCatalog,
+  fetchCatalogToolDefinition,
+  evaluateCatalogAgainstLocal,
+} from './toolCatalog.js';
 import { executeTool } from './toolSandbox.js';
 import { t } from './i18n.js';
 
@@ -74,6 +83,7 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
   const listView = $('tools-list-view');
   const listEl = $('tools-list');
   const newBtn = $('tools-new-btn');
+  const catalogBtn = $('tools-catalog-btn');
   const importBtn = $('tools-import-btn');
   const importInput = $('tools-import-input');
   const exportAllBtn = $('tools-export-all-btn');
@@ -82,6 +92,13 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
   const toggleCodingBtn = $('tools-toggle-coding-btn');
   const toggleAllBtn = $('tools-toggle-all-btn');
 
+  const catalogView = $('tools-catalog-view');
+  const catalogBackBtn = $('tools-catalog-back-btn');
+  const catalogRefreshBtn = $('tools-catalog-refresh-btn');
+  const catalogUpdateAllBtn = $('tools-catalog-update-all-btn');
+  const catalogStatusEl = $('tools-catalog-status');
+  const catalogListEl = $('tools-catalog-list');
+
   const editorForm = $('tool-editor-form');
   const editorTitle = $('tool-editor-title');
   const backBtn = $('tool-editor-back-btn');
@@ -89,6 +106,7 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
   const cancelBtn = $('tool-editor-cancel-btn');
 
   const nameInput = $('tool-name');
+  const versionInput = $('tool-version');
   const runtimeSelect = $('tool-runtime');
   const timeoutInput = $('tool-timeout');
   const requireConfirmationInput = $('tool-require-confirmation');
@@ -117,7 +135,10 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
   let editingToolId = null;
   let editingToolEnabled = true;
   let editingToolVersion = 1;
+  let editingToolCustomized = false;
   let testRunning = false;
+  let catalogState = { loading: false, error: '', updatedAt: '', tools: [] };
+  let catalogBusyIds = new Set();
 
   function notifyChanged() {
     onToolsChanged?.();
@@ -168,7 +189,15 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
   function showListView() {
     listView.hidden = false;
     editorForm.hidden = true;
+    if (catalogView) catalogView.hidden = true;
     renderToolsList();
+  }
+
+  function showCatalogView() {
+    listView.hidden = true;
+    editorForm.hidden = true;
+    if (catalogView) catalogView.hidden = false;
+    loadCatalog();
   }
 
   function showEditorError(msg) {
@@ -306,12 +335,16 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
 
       const isPy = tool.runtime === 'python';
       const runtimeBadge = `<span class="tool-runtime-badge${isPy ? ' tool-runtime-badge-python' : ''}">${escapeHtml(t(isPy ? 'tools.runtimeBadgePy' : 'tools.runtimeBadgeJs'))}</span>`;
+      const versionBadge = `<span class="tool-version-badge">v${escapeHtml(normalizeToolVersion(tool.toolVersion))}</span>`;
+      const customBadge = tool.customized
+        ? `<span class="tool-custom-badge" title="${escapeHtml(t('tools.customBadgeTitle'))}">${escapeHtml(t('tools.customBadge'))}</span>`
+        : '';
       const confirmBadge = tool.requireConfirmation
         ? `<span>·</span><span class="tool-confirm-badge" title="${escapeHtml(t('tools.confirmBadgeTitle'))}">🛡️ ${escapeHtml(t('tools.confirmBadge'))}</span>`
         : '';
       const meta = document.createElement('div');
       meta.className = 'tool-card-meta';
-      meta.innerHTML = `${runtimeBadge}${confirmBadge}<span>·</span><span>${escapeHtml(t('tools.paramsCount', { count: paramCount }))}</span><span>·</span><span>${escapeHtml(t('tools.timeoutLabel', { ms: tool.timeoutMs }))}</span>`;
+      meta.innerHTML = `${runtimeBadge}${versionBadge}${customBadge}${confirmBadge}<span>·</span><span>${escapeHtml(t('tools.paramsCount', { count: paramCount }))}</span><span>·</span><span>${escapeHtml(t('tools.timeoutLabel', { ms: tool.timeoutMs }))}</span>`;
       card.appendChild(meta);
 
       listEl.appendChild(card);
@@ -533,10 +566,12 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
       editingToolId = tool.id;
       editingToolEnabled = tool.enabled !== false;
       editingToolVersion = tool.version || 1;
+      editingToolCustomized = Boolean(tool.customized);
       editorTitle.textContent = t('tools.editorTitleEdit');
 
       const fn = tool.schema?.function ?? {};
       nameInput.value = fn.name || '';
+      if (versionInput) versionInput.value = normalizeToolVersion(tool.toolVersion);
       if (runtimeSelect) runtimeSelect.value = tool.runtime === 'python' ? 'python' : 'javascript';
       timeoutInput.value = String(tool.timeoutMs ?? DEFAULT_TIMEOUT_MS);
       if (requireConfirmationInput) requireConfirmationInput.checked = Boolean(tool.requireConfirmation);
@@ -566,9 +601,11 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
       editingToolId = null;
       editingToolEnabled = true;
       editingToolVersion = 1;
+      editingToolCustomized = false;
       editorTitle.textContent = t('tools.editorTitleNew');
 
       nameInput.value = '';
+      if (versionInput) versionInput.value = DEFAULT_TOOL_VERSION;
       if (runtimeSelect) runtimeSelect.value = 'javascript';
       timeoutInput.value = String(DEFAULT_TIMEOUT_MS);
       if (requireConfirmationInput) requireConfirmationInput.checked = false;
@@ -582,6 +619,7 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
     }
 
     listView.hidden = true;
+    if (catalogView) catalogView.hidden = true;
     editorForm.hidden = false;
     scriptInput.scrollTop = 0;
     scriptInput.scrollLeft = 0;
@@ -594,6 +632,7 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
     showEditorError('');
 
     const name = nameInput.value.trim();
+    const rawVersion = (versionInput?.value || '').trim().replace(/^v/i, '');
     const timeoutMs = parseInt(timeoutInput.value, 10);
     const description = descInput.value.trim();
     const systemHint = systemHintInput.value.trim();
@@ -609,6 +648,12 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
       nameInput.focus();
       return;
     }
+    if (rawVersion && !TOOL_VERSION_REGEX.test(rawVersion)) {
+      showEditorError(t('tools.errVersionInvalid'));
+      versionInput?.focus();
+      return;
+    }
+    const toolVersion = rawVersion || DEFAULT_TOOL_VERSION;
     if (!Number.isFinite(timeoutMs) || timeoutMs < MIN_TIMEOUT_MS || timeoutMs > MAX_TIMEOUT_MS) {
       showEditorError(t('tools.errTimeoutInvalid'));
       timeoutInput.focus();
@@ -634,6 +679,8 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
     const toolObj = {
       id: editingToolId || generateToolId(),
       version: editingToolVersion,
+      toolVersion,
+      customized: Boolean(editingToolId) ? true : editingToolCustomized,
       enabled: editingToolEnabled,
       requireConfirmation: Boolean(requireConfirmationInput?.checked),
       runtime: getSelectedRuntime(),
@@ -798,8 +845,274 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
     showToast(t(nextState ? 'tools.toastAllEnabled' : 'tools.toastAllDisabled'), 'info');
   }
 
+  // ---------- GitHub Tool-Katalog ----------
+  async function loadCatalog() {
+    if (!catalogListEl || !catalogStatusEl) return;
+    catalogState = { ...catalogState, loading: true, error: '' };
+    if (catalogRefreshBtn) catalogRefreshBtn.disabled = true;
+    renderCatalogList();
+
+    try {
+      const result = await fetchToolCatalog();
+      catalogState = {
+        loading: false,
+        error: '',
+        updatedAt: result.updatedAt,
+        tools: result.tools,
+      };
+    } catch (err) {
+      catalogState = {
+        loading: false,
+        error: err?.message || String(err),
+        updatedAt: '',
+        tools: [],
+      };
+    } finally {
+      if (catalogRefreshBtn) catalogRefreshBtn.disabled = false;
+      renderCatalogList();
+    }
+  }
+
+  async function handleInstallCatalogEntry(item) {
+    const { entry, status, isCustomized } = item;
+    if (catalogBusyIds.has(entry.id)) return;
+
+    if (isCustomized && (status === 'update_available' || status === 'up_to_date')) {
+      if (!window.confirm(t('tools.catalogOverwriteConfirm', { name: entry.name }))) {
+        return;
+      }
+    }
+
+    catalogBusyIds.add(entry.id);
+    renderCatalogList();
+
+    try {
+      const toolDef = await fetchCatalogToolDefinition(entry);
+      const { action } = installCatalogTool(toolDef, { preserveEnabled: true });
+      notifyChanged();
+      showToast(
+        t(action === 'updated' ? 'tools.catalogToastUpdated' : 'tools.catalogToastInstalled', {
+          name: entry.name,
+          version: toolDef.toolVersion,
+        }),
+        'success',
+      );
+    } catch (err) {
+      showToast(
+        t('tools.catalogToastError', { name: entry.name, error: err?.message || String(err) }),
+        'error',
+      );
+    } finally {
+      catalogBusyIds.delete(entry.id);
+      renderCatalogList();
+    }
+  }
+
+  async function handleUpdateAllCatalogEntries() {
+    const evaluated = evaluateCatalogAgainstLocal(catalogState.tools, loadTools());
+    const updatable = evaluated.filter((item) => item.status === 'update_available');
+    if (updatable.length === 0) return;
+
+    const customizedNames = updatable.filter((i) => i.isCustomized).map((i) => i.entry.name);
+    if (customizedNames.length > 0) {
+      const ok = window.confirm(
+        t('tools.catalogOverwriteAllConfirm', { names: customizedNames.join(', ') }),
+      );
+      if (!ok) return;
+    }
+
+    if (catalogUpdateAllBtn) catalogUpdateAllBtn.disabled = true;
+    let updatedCount = 0;
+    let failedCount = 0;
+
+    for (const item of updatable) {
+      catalogBusyIds.add(item.entry.id);
+      renderCatalogList();
+      try {
+        const toolDef = await fetchCatalogToolDefinition(item.entry);
+        installCatalogTool(toolDef, { preserveEnabled: true });
+        updatedCount++;
+      } catch {
+        failedCount++;
+      } finally {
+        catalogBusyIds.delete(item.entry.id);
+      }
+    }
+
+    notifyChanged();
+    renderCatalogList();
+    if (catalogUpdateAllBtn) catalogUpdateAllBtn.disabled = false;
+
+    if (updatedCount > 0) {
+      showToast(t('tools.catalogToastUpdatedAll', { count: updatedCount }), 'success');
+    }
+    if (failedCount > 0) {
+      showToast(t('tools.catalogToastFailedAll', { count: failedCount }), 'error');
+    }
+  }
+
+  function renderCatalogList() {
+    if (!catalogListEl || !catalogStatusEl) return;
+    catalogListEl.innerHTML = '';
+
+    if (catalogState.loading) {
+      catalogStatusEl.className = 'tools-catalog-status';
+      catalogStatusEl.textContent = t('tools.catalogLoading');
+      if (catalogUpdateAllBtn) catalogUpdateAllBtn.hidden = true;
+      return;
+    }
+
+    if (catalogState.error) {
+      catalogStatusEl.className = 'tools-catalog-status tools-catalog-status-error';
+      catalogStatusEl.textContent = t('tools.catalogError', { error: catalogState.error });
+      if (catalogUpdateAllBtn) catalogUpdateAllBtn.hidden = true;
+      return;
+    }
+
+    const evaluated = evaluateCatalogAgainstLocal(catalogState.tools, loadTools());
+    const updateCount = evaluated.filter((i) => i.status === 'update_available').length;
+    const installedCount = evaluated.filter(
+      (i) => i.status === 'up_to_date' || i.status === 'update_available',
+    ).length;
+
+    catalogStatusEl.className = 'tools-catalog-status';
+    catalogStatusEl.textContent = t('tools.catalogSummary', {
+      total: evaluated.length,
+      installed: installedCount,
+      updates: updateCount,
+    });
+
+    if (catalogUpdateAllBtn) {
+      catalogUpdateAllBtn.hidden = updateCount === 0;
+      catalogUpdateAllBtn.textContent = t('tools.catalogUpdateAllBtn', { count: updateCount });
+    }
+
+    if (evaluated.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'tools-empty';
+      empty.textContent = t('tools.catalogEmpty');
+      catalogListEl.appendChild(empty);
+      return;
+    }
+
+    // Updates zuerst, dann neue Tools, dann aktuelle, dann inkompatible
+    const order = { update_available: 0, not_installed: 1, up_to_date: 2, incompatible: 3 };
+    evaluated.sort(
+      (a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || a.entry.name.localeCompare(b.entry.name),
+    );
+
+    for (const item of evaluated) {
+      const { entry, localTool, status, isCustomized } = item;
+      const busy = catalogBusyIds.has(entry.id);
+
+      const card = document.createElement('div');
+      card.className =
+        'tool-card' + (status === 'update_available' ? ' tool-card-update' : '');
+
+      const header = document.createElement('div');
+      header.className = 'tool-card-header';
+
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'tool-catalog-title-wrap';
+
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'tool-card-name';
+      nameSpan.textContent = entry.name;
+      titleWrap.appendChild(nameSpan);
+
+      const statusBadge = document.createElement('span');
+      if (status === 'update_available') {
+        statusBadge.className = 'tool-catalog-badge tool-catalog-badge-update';
+        statusBadge.textContent = t('tools.catalogStatusUpdate');
+      } else if (status === 'up_to_date') {
+        statusBadge.className = 'tool-catalog-badge tool-catalog-badge-current';
+        statusBadge.textContent = t('tools.catalogStatusCurrent');
+      } else if (status === 'incompatible') {
+        statusBadge.className = 'tool-catalog-badge tool-catalog-badge-incompatible';
+        statusBadge.textContent = t('tools.catalogStatusIncompatible', {
+          version: entry.minAppVersion,
+        });
+      } else {
+        statusBadge.className = 'tool-catalog-badge tool-catalog-badge-new';
+        statusBadge.textContent = t('tools.catalogStatusNew');
+      }
+      titleWrap.appendChild(statusBadge);
+
+      const actions = document.createElement('div');
+      actions.className = 'tool-card-actions';
+
+      const actionBtn = document.createElement('button');
+      actionBtn.type = 'button';
+      if (status === 'update_available') {
+        actionBtn.className = 'btn btn-small btn-primary';
+        actionBtn.textContent = busy ? t('tools.catalogInstalling') : t('tools.catalogUpdateBtn');
+        actionBtn.disabled = busy;
+        actionBtn.addEventListener('click', () => handleInstallCatalogEntry(item));
+      } else if (status === 'not_installed') {
+        actionBtn.className = 'btn btn-small btn-primary';
+        actionBtn.textContent = busy ? t('tools.catalogInstalling') : t('tools.catalogInstallBtn');
+        actionBtn.disabled = busy;
+        actionBtn.addEventListener('click', () => handleInstallCatalogEntry(item));
+      } else if (status === 'up_to_date') {
+        actionBtn.className = 'btn btn-small btn-ghost';
+        actionBtn.textContent = busy ? t('tools.catalogInstalling') : t('tools.catalogReinstallBtn');
+        actionBtn.title = t('tools.catalogReinstallTitle');
+        actionBtn.disabled = busy;
+        actionBtn.addEventListener('click', () => handleInstallCatalogEntry(item));
+      } else {
+        actionBtn.className = 'btn btn-small btn-ghost';
+        actionBtn.textContent = t('tools.catalogIncompatibleBtn');
+        actionBtn.disabled = true;
+      }
+      actions.appendChild(actionBtn);
+
+      header.appendChild(titleWrap);
+      header.appendChild(actions);
+      card.appendChild(header);
+
+      if (entry.description) {
+        const desc = document.createElement('div');
+        desc.className = 'tool-card-desc';
+        desc.textContent = entry.description;
+        card.appendChild(desc);
+      }
+
+      if (entry.changelog) {
+        const cl = document.createElement('div');
+        cl.className = 'tool-catalog-changelog';
+        cl.textContent = entry.changelog;
+        card.appendChild(cl);
+      }
+
+      const isPy = entry.runtime === 'python';
+      const runtimeBadge = `<span class="tool-runtime-badge${isPy ? ' tool-runtime-badge-python' : ''}">${escapeHtml(t(isPy ? 'tools.runtimeBadgePy' : 'tools.runtimeBadgeJs'))}</span>`;
+      const versionText =
+        status === 'update_available' && localTool
+          ? `v${normalizeToolVersion(localTool.toolVersion)} → v${entry.toolVersion}`
+          : `v${entry.toolVersion}`;
+      const versionBadge = `<span class="tool-version-badge">${escapeHtml(versionText)}</span>`;
+      const customBadge = isCustomized
+        ? `<span class="tool-custom-badge" title="${escapeHtml(t('tools.customBadgeTitle'))}">${escapeHtml(t('tools.customBadge'))}</span>`
+        : '';
+      const confirmBadge = entry.requireConfirmation
+        ? `<span>·</span><span class="tool-confirm-badge" title="${escapeHtml(t('tools.confirmBadgeTitle'))}">🛡️ ${escapeHtml(t('tools.confirmBadge'))}</span>`
+        : '';
+
+      const meta = document.createElement('div');
+      meta.className = 'tool-card-meta';
+      meta.innerHTML = `${runtimeBadge}${versionBadge}${customBadge}${confirmBadge}`;
+      card.appendChild(meta);
+
+      catalogListEl.appendChild(card);
+    }
+  }
+
   // ---------- Event-Listener ----------
   newBtn.addEventListener('click', () => openEditor(null));
+  catalogBtn?.addEventListener('click', showCatalogView);
+  catalogBackBtn?.addEventListener('click', showListView);
+  catalogRefreshBtn?.addEventListener('click', loadCatalog);
+  catalogUpdateAllBtn?.addEventListener('click', handleUpdateAllCatalogEntries);
   toggleCodingBtn?.addEventListener('click', handleToggleCodingTools);
   toggleAllBtn?.addEventListener('click', handleToggleAllTools);
   importBtn.addEventListener('click', () => importInput.click());
@@ -810,11 +1123,11 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
   });
   exportAllBtn.addEventListener('click', handleExportAll);
   resetBtn?.addEventListener('click', handleResetDefaults);
-  closeBtn.addEventListener('click', () => dialog.close());
+  closeBtn?.addEventListener('click', () => dialog.close());
 
   backBtn.addEventListener('click', showListView);
   cancelBtn.addEventListener('click', showListView);
-  editorCloseBtn.addEventListener('click', () => dialog.close());
+  editorCloseBtn?.addEventListener('click', () => dialog.close());
   addParamBtn.addEventListener('click', () => {
     addParamRow();
     renderTestFields();
@@ -880,6 +1193,8 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
     refreshTranslations() {
       if (dialog.open && !listView.hidden) {
         renderToolsList();
+      } else if (dialog.open && catalogView && !catalogView.hidden) {
+        renderCatalogList();
       } else if (dialog.open && !editorForm.hidden) {
         updateRuntimeUi();
       }

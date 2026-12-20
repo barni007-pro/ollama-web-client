@@ -1,6 +1,7 @@
 {
   "id": "web_search_v1",
   "version": 1,
+  "toolVersion": "1.0.0",
   "enabled": false,
   "timeoutMs": 60000,
   "systemHint": "Nutze das Tool web_search, wenn nach aktuellen Ereignissen, Nachrichten, Fakten oder Informationen aus dem Internet gefragt wird. Formuliere präzise Suchbegriffe.",

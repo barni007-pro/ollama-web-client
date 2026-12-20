@@ -1,0 +1,28 @@
+{
+  "id": "default_calculate",
+  "version": 1,
+  "toolVersion": "1.0.0",
+  "enabled": true,
+  "timeoutMs": 5000,
+  "systemHint": "Nutze das Tool calculate für exakte mathematische Berechnungen statt im Kopf zu rechnen.",
+  "schema": {
+    "type": "function",
+    "function": {
+      "name": "calculate",
+      "description": "Berechnet einen mathematischen Ausdruck (z. B. \"(12.5 * 4) + Math.sqrt(81)\") und liefert das exakte Ergebnis.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "expression": {
+            "type": "string",
+            "description": "Der mathematische Ausdruck in JavaScript-Syntax, z. B. \"2 ** 10 + 42\" oder \"Math.sin(Math.PI / 2)\"."
+          }
+        },
+        "required": [
+          "expression"
+        ]
+      }
+    }
+  },
+  "script": "const expr = String(args?.expression ?? '').trim();\nif (!expr) {\n  throw new Error('Parameter \"expression\" darf nicht leer sein.');\n}\n\n// Nur sichere mathematische Zeichen und Math-Aufrufe zulassen\nconst stripped = expr.replace(/Math\\.(abs|acos|asin|atan|atan2|cbrt|ceil|cos|exp|floor|hypot|log|log10|log2|max|min|pow|round|sign|sin|sqrt|tan|trunc|PI|E)\\b/g, '');\nif (!/^[0-9+\\-*/().,\\s%^eE]+$/.test(stripped)) {\n  throw new Error('Ungültige Zeichen im mathematischen Ausdruck.');\n}\n\nconst fn = new Function('\"use strict\"; return (' + expr + ');');\nconst result = fn();\nif (typeof result !== 'number' || !Number.isFinite(result)) {\n  throw new Error('Ergebnis ist keine endliche Zahl.');\n}\n\nreturn { expression: expr, result };"
+}

@@ -139,6 +139,7 @@ const els = {
   processesTbody: $('processes-tbody'),
   toolsEnabled: $('tools-enabled'),
   toolsBtn: $('tools-btn'),
+  toolsCountBadge: $('tools-count-badge'),
   codingWorkspaceInput: $('coding-workspace-input'),
   codingWorkspaceBrowseBtn: $('coding-workspace-browse-btn'),
   codingWorkspaceClearBtn: $('coding-workspace-clear-btn'),
@@ -148,8 +149,10 @@ const els = {
   proxyAuthError: $('proxy-auth-error'),
   proxyAuthUser: $('proxy-auth-user'),
   proxyAuthPass: $('proxy-auth-pass'),
+  proxyAuthCloseBtn: $('proxy-auth-close-btn'),
   proxyAuthCancelBtn: $('proxy-auth-cancel-btn'),
   toolConfirmDialog: $('tool-confirm-dialog'),
+  toolConfirmCloseBtn: $('tool-confirm-close-btn'),
   toolConfirmName: $('tool-confirm-name'),
   toolConfirmRuntime: $('tool-confirm-runtime'),
   toolConfirmWorkspaceRow: $('tool-confirm-workspace-row'),
@@ -539,6 +542,7 @@ function promptForProxyAuth({ proxyHost = '', proxyUser = '', retry = false } = 
       els.proxyAuthPass.value = '';
       proxyAuthPromptPromise = null;
       els.proxyAuthForm.removeEventListener('submit', onSubmit);
+      els.proxyAuthCloseBtn?.removeEventListener('click', onCancel);
       els.proxyAuthCancelBtn?.removeEventListener('click', onCancel);
       els.proxyAuthDialog.removeEventListener('close', onClose);
       resolve(value);
@@ -587,6 +591,7 @@ function promptForProxyAuth({ proxyHost = '', proxyUser = '', retry = false } = 
     els.proxyAuthPass.value = '';
 
     els.proxyAuthForm.addEventListener('submit', onSubmit);
+    els.proxyAuthCloseBtn?.addEventListener('click', onCancel);
     els.proxyAuthCancelBtn?.addEventListener('click', onCancel);
     els.proxyAuthDialog.addEventListener('close', onClose);
 
@@ -1026,6 +1031,7 @@ function requestToolConfirmation(toolDef, toolArgs, signal) {
     const cleanup = () => {
       els.toolConfirmApproveBtn?.removeEventListener('click', onApprove);
       els.toolConfirmDenyBtn?.removeEventListener('click', onDeny);
+      els.toolConfirmCloseBtn?.removeEventListener('click', onDeny);
       dlg.removeEventListener('cancel', onCancel);
       if (signal) signal.removeEventListener('abort', onAbort);
       if (dlg.open) dlg.close();
@@ -1055,6 +1061,7 @@ function requestToolConfirmation(toolDef, toolArgs, signal) {
 
     els.toolConfirmApproveBtn?.addEventListener('click', onApprove);
     els.toolConfirmDenyBtn?.addEventListener('click', onDeny);
+    els.toolConfirmCloseBtn?.addEventListener('click', onDeny);
     dlg.addEventListener('cancel', onCancel);
     if (signal) signal.addEventListener('abort', onAbort, { once: true });
 
@@ -2188,14 +2195,30 @@ function updateToolsButtonLabel() {
     els.toolsEnabled.checked = globallyEnabled;
   }
   if (!els.toolsBtn) return;
+
   if (!globallyEnabled) {
-    els.toolsBtn.textContent = t('sidebar.toolsBtnOff');
+    const label = t('sidebar.toolsManageOffTitle');
+    els.toolsBtn.setAttribute('data-tooltip', label);
+    els.toolsBtn.setAttribute('aria-label', label);
+    els.toolsBtn.classList.add('is-muted');
+    if (els.toolsCountBadge) {
+      els.toolsCountBadge.hidden = true;
+      els.toolsCountBadge.textContent = '';
+    }
     return;
   }
+
+  els.toolsBtn.classList.remove('is-muted');
   const count = getEnabledTools().length;
-  els.toolsBtn.textContent = count > 0
-    ? t('sidebar.toolsBtnCount', { count })
-    : t('sidebar.toolsBtn');
+  const label = count > 0
+    ? t('sidebar.toolsManageCountTitle', { count })
+    : t('sidebar.toolsManageTitle');
+  els.toolsBtn.setAttribute('data-tooltip', label);
+  els.toolsBtn.setAttribute('aria-label', label);
+  if (els.toolsCountBadge) {
+    els.toolsCountBadge.hidden = count === 0;
+    els.toolsCountBadge.textContent = count > 0 ? String(count) : '';
+  }
 }
 
 // ---------- Start ----------

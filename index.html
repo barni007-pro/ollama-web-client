@@ -26,8 +26,18 @@
         <div class="section-title-row">
           <label for="server-select" data-i18n="sidebar.server">Server</label>
           <div class="section-title-actions">
-            <button type="button" id="connect-btn" class="btn btn-small btn-ghost" title="Verbindung neu prüfen" data-i18n-title="sidebar.reconnectTitle">⟳</button>
-            <button type="button" id="servers-btn" class="btn btn-small btn-ghost" title="Server verwalten" data-i18n="sidebar.manageServers" data-i18n-title="sidebar.manageServersTitle">⚙️ Verwalten</button>
+            <button type="button" id="connect-btn" class="btn btn-ghost sidebar-icon-btn" data-tooltip="Verbindung neu prüfen" aria-label="Verbindung neu prüfen" data-i18n-tooltip="sidebar.reconnectTitle" data-i18n-aria-label="sidebar.reconnectTitle">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                <path d="M21 3v6h-6"/>
+              </svg>
+            </button>
+            <button type="button" id="servers-btn" class="btn btn-ghost sidebar-icon-btn" data-tooltip="Server verwalten" aria-label="Server verwalten" data-i18n-tooltip="sidebar.manageServersTitle" data-i18n-aria-label="sidebar.manageServersTitle">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+            </button>
           </div>
         </div>
         <select id="server-select" class="server-select">
@@ -40,7 +50,14 @@
       <div class="sidebar-section">
         <div class="section-title-row">
           <label for="model-select" data-i18n="sidebar.model">Modell</label>
-          <button id="refresh-models-btn" class="btn btn-small btn-ghost" title="Modelle neu laden" data-i18n-title="sidebar.refreshModelsTitle">⟳</button>
+          <div class="section-title-actions">
+            <button type="button" id="refresh-models-btn" class="btn btn-ghost sidebar-icon-btn" data-tooltip="Modelle neu laden" aria-label="Modelle neu laden" data-i18n-tooltip="sidebar.refreshModelsTitle" data-i18n-aria-label="sidebar.refreshModelsTitle">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                <path d="M21 3v6h-6"/>
+              </svg>
+            </button>
+          </div>
         </div>
         <select id="model-select" class="model-select">
           <option value="" data-i18n="sidebar.noModelOption">-- Kein Modell gewählt --</option>
@@ -53,7 +70,19 @@
         <div class="section-title-row">
           <label for="settings-select" data-i18n="sidebar.settings">Einstellungen</label>
           <div class="section-title-actions">
-            <button type="button" id="settings-btn" class="btn btn-small btn-ghost" title="Einstellungen verwalten" data-i18n="sidebar.manageSettings" data-i18n-title="sidebar.manageSettingsTitle">⚙️ Verwalten</button>
+            <button type="button" id="settings-btn" class="btn btn-ghost sidebar-icon-btn" data-tooltip="Einstellungen verwalten" aria-label="Einstellungen verwalten" data-i18n-tooltip="sidebar.manageSettingsTitle" data-i18n-aria-label="sidebar.manageSettingsTitle">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="21" x2="14" y1="4" y2="4"/>
+                <line x1="10" x2="3" y1="4" y2="4"/>
+                <line x1="21" x2="12" y1="12" y2="12"/>
+                <line x1="8" x2="3" y1="12" y2="12"/>
+                <line x1="21" x2="16" y1="20" y2="20"/>
+                <line x1="12" x2="3" y1="20" y2="20"/>
+                <line x1="14" x2="14" y1="2" y2="6"/>
+                <line x1="8" x2="8" y1="10" y2="14"/>
+                <line x1="16" x2="16" y1="18" y2="22"/>
+              </svg>
+            </button>
           </div>
         </div>
         <select id="settings-select" class="settings-select">
@@ -69,15 +98,29 @@
             <span data-i18n="sidebar.toolsToggle">Tools</span>
           </label>
           <div class="section-title-actions">
-            <button type="button" id="tools-btn" class="btn btn-small btn-ghost" title="Tools verwalten" data-i18n="sidebar.toolsBtn" data-i18n-title="sidebar.toolsManageTitle">⚙️ Verwalten</button>
+            <span id="tools-count-badge" class="sidebar-icon-badge" hidden></span>
+            <button type="button" id="tools-btn" class="btn btn-ghost sidebar-icon-btn" data-tooltip="Tools verwalten" aria-label="Tools verwalten" data-i18n-tooltip="sidebar.toolsManageTitle" data-i18n-aria-label="sidebar.toolsManageTitle">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+              </svg>
+            </button>
           </div>
         </div>
         <div id="coding-workspace-group" class="coding-workspace-group">
           <label for="coding-workspace-input" class="coding-workspace-label" data-i18n="sidebar.codingWorkspaceLabel">Workspace (Coding-Tools)</label>
           <div class="server-row">
             <input type="text" id="coding-workspace-input" class="coding-workspace-input" placeholder="z. B. C:\Projekte\MeinProjekt" data-i18n-placeholder="sidebar.codingWorkspacePlaceholder" autocomplete="off" spellcheck="false" />
-            <button type="button" id="coding-workspace-browse-btn" class="btn btn-small btn-ghost" title="Ordner auswählen…" data-i18n-title="sidebar.codingWorkspaceBrowseTitle">📁</button>
-            <button type="button" id="coding-workspace-clear-btn" class="btn btn-small btn-ghost" title="Workspace leeren" data-i18n-title="sidebar.codingWorkspaceClearTitle" hidden>✕</button>
+            <button type="button" id="coding-workspace-browse-btn" class="btn btn-ghost sidebar-icon-btn" data-tooltip="Ordner auswählen…" aria-label="Ordner auswählen…" data-i18n-tooltip="sidebar.codingWorkspaceBrowseTitle" data-i18n-aria-label="sidebar.codingWorkspaceBrowseTitle">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>
+              </svg>
+            </button>
+            <button type="button" id="coding-workspace-clear-btn" class="btn btn-ghost sidebar-icon-btn sidebar-icon-btn-danger" data-tooltip="Workspace leeren" aria-label="Workspace leeren" data-i18n-tooltip="sidebar.codingWorkspaceClearTitle" data-i18n-aria-label="sidebar.codingWorkspaceClearTitle" hidden>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 6 6 18"/>
+                <path d="m6 6 12 12"/>
+              </svg>
+            </button>
           </div>
         </div>
       </div>
@@ -108,17 +151,35 @@
             <span data-i18n="sidebar.debugToggle">Debug-Modus</span>
           </label>
           <div class="section-title-actions">
-            <button type="button" id="debug-btn" class="btn btn-small btn-ghost" title="Debug-Fenster öffnen" data-i18n="sidebar.debugBtn" data-i18n-title="sidebar.debugBtnTitle">🐞 Öffnen</button>
+            <button type="button" id="debug-btn" class="btn btn-ghost sidebar-icon-btn" data-tooltip="Debug-Fenster öffnen" aria-label="Debug-Fenster öffnen" data-i18n-tooltip="sidebar.debugBtnTitle" data-i18n-aria-label="sidebar.debugBtnTitle">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m8 2 1.88 1.88"/>
+                <path d="M14.12 3.88 16 2"/>
+                <path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/>
+                <path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/>
+                <path d="M12 20v-9"/>
+                <path d="M6.53 9C4.6 8.8 3 7.1 3 5"/>
+                <path d="M6 13H2"/>
+                <path d="M3 21c0-2.1 1.7-3.9 3.8-4"/>
+                <path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/>
+                <path d="M22 13h-4"/>
+                <path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/>
+              </svg>
+            </button>
           </div>
         </div>
         <div class="section-title-row">
           <span class="sidebar-section-label" data-i18n="sidebar.processesLabel">Prozesse</span>
           <div class="section-title-actions">
-            <button type="button" id="processes-btn" class="btn btn-small btn-ghost" title="Laufende Prozesse anzeigen" data-i18n="sidebar.processesBtn" data-i18n-title="sidebar.processesBtnTitle">📊 Anzeigen</button>
+            <button type="button" id="processes-btn" class="btn btn-ghost sidebar-icon-btn" data-tooltip="Laufende Prozesse anzeigen" aria-label="Laufende Prozesse anzeigen" data-i18n-tooltip="sidebar.processesBtnTitle" data-i18n-aria-label="sidebar.processesBtnTitle">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>
+              </svg>
+            </button>
           </div>
         </div>
         <div class="sidebar-app-version">
-          <span data-i18n="settings.appVersion">App-Version</span>: <span id="app-version-value">1.5.0</span>
+          <span data-i18n="settings.appVersion">App-Version</span>: <span id="app-version-value">1.7.0</span>
         </div>
       </div>
     </aside>
@@ -227,6 +288,11 @@
 
   <!-- Einstellungs-Manager & Einstellungs-Editor -->
   <dialog id="settings-dialog" class="servers-dialog settings-manager-dialog">
+    <button type="button" id="settings-close-btn" class="dialog-win-close-btn" title="Schließen" aria-label="Schließen" data-i18n-title="dialog.close" data-i18n-aria-label="dialog.close">
+      <svg class="icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+        <path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/>
+      </svg>
+    </button>
     <!-- Listenansicht -->
     <div id="settings-list-view" class="tools-view">
       <div class="tools-header">
@@ -235,7 +301,6 @@
           <button type="button" id="settings-new-btn" class="btn btn-small btn-primary" data-i18n="settingsManager.newBtn">+ Neue Einstellung</button>
           <button type="button" id="settings-import-btn" class="btn btn-small btn-ghost" data-i18n="settingsManager.importBtn">JSON importieren</button>
           <button type="button" id="settings-export-all-btn" class="btn btn-small btn-ghost" data-i18n="settingsManager.exportAllBtn">Alle exportieren</button>
-          <button type="button" id="settings-close-btn" class="btn btn-small btn-ghost" data-i18n="settingsManager.close">Schließen</button>
           <input type="file" id="settings-import-input" accept=".json,application/json" hidden />
         </div>
       </div>
@@ -249,7 +314,6 @@
           <button type="button" id="settings-editor-back-btn" class="btn btn-small btn-ghost" data-i18n="settingsManager.backToList">← Zurück</button>
           <h2 id="settings-editor-title" data-i18n="settingsManager.editorTitleNew">Neue Einstellung erstellen</h2>
         </div>
-        <button type="button" id="settings-editor-close-btn" class="btn btn-small btn-ghost" data-i18n="settingsManager.close">Schließen</button>
       </div>
 
       <div class="tool-editor-body settings-editor-body">
@@ -352,11 +416,15 @@
 
   <!-- Debug-Panel -->
   <dialog id="debug-dialog" class="debug-dialog">
+    <button type="button" id="debug-close-btn" class="dialog-win-close-btn" title="Schließen" aria-label="Schließen" data-i18n-title="dialog.close" data-i18n-aria-label="dialog.close">
+      <svg class="icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+        <path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/>
+      </svg>
+    </button>
     <div class="debug-header">
       <h2 data-i18n="debug.title">🐞 Debug-Ausgabe</h2>
       <div class="debug-actions">
         <button id="debug-clear-btn" class="btn btn-small btn-ghost" data-i18n="debug.clear">Leeren</button>
-        <button id="debug-close-btn" class="btn btn-small btn-ghost" data-i18n="debug.close">Schließen</button>
       </div>
     </div>
     <div id="debug-log" class="debug-log"></div>
@@ -364,6 +432,11 @@
 
   <!-- Prozessanzeige (/api/ps) -->
   <dialog id="processes-dialog" class="processes-dialog">
+    <button type="button" id="processes-close-btn" class="dialog-win-close-btn" title="Schließen" aria-label="Schließen" data-i18n-title="dialog.close" data-i18n-aria-label="dialog.close">
+      <svg class="icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+        <path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/>
+      </svg>
+    </button>
     <div class="processes-header">
       <div class="processes-title-group">
         <h2 data-i18n="processes.title">📊 Laufende Prozesse</h2>
@@ -371,7 +444,6 @@
       </div>
       <div class="processes-actions">
         <button type="button" id="processes-refresh-btn" class="btn btn-small btn-ghost" title="Jetzt aktualisieren" data-i18n="processes.refresh" data-i18n-title="processes.refreshTitle">⟳ Aktualisieren</button>
-        <button type="button" id="processes-close-btn" class="btn btn-small btn-ghost" data-i18n="processes.close">Schließen</button>
       </div>
     </div>
     <div class="processes-body">
@@ -399,13 +471,17 @@
 
   <!-- Zuschneide-Dialog für Screenshots -->
   <dialog id="crop-dialog" class="crop-dialog">
+    <button type="button" id="crop-cancel-btn" class="dialog-win-close-btn" title="Schließen" aria-label="Schließen" data-i18n-title="dialog.close" data-i18n-aria-label="dialog.close">
+      <svg class="icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+        <path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/>
+      </svg>
+    </button>
     <div class="crop-header">
       <div class="crop-title-group">
         <h2 data-i18n="crop.title">✂️ Screenshot zuschneiden</h2>
         <span id="crop-info" class="crop-info" data-i18n="crop.hint">Bereich mit der Maus aufziehen</span>
       </div>
       <div class="crop-actions">
-        <button type="button" id="crop-cancel-btn" class="btn btn-small btn-ghost" data-i18n="crop.cancel">Abbrechen</button>
         <button type="button" id="crop-full-btn" class="btn btn-small btn-ghost" data-i18n="crop.fullImage">Gesamtes Bild</button>
         <button type="button" id="crop-confirm-btn" class="btn btn-small btn-primary" disabled data-i18n="crop.confirm">Auswahl übernehmen</button>
       </div>
@@ -420,16 +496,21 @@
 
   <!-- Tool-Manager & Tool-Editor -->
   <dialog id="tools-dialog" class="tools-dialog">
+    <button type="button" id="tools-close-btn" class="dialog-win-close-btn" title="Schließen" aria-label="Schließen" data-i18n-title="dialog.close" data-i18n-aria-label="dialog.close">
+      <svg class="icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+        <path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/>
+      </svg>
+    </button>
     <!-- Listenansicht -->
     <div id="tools-list-view" class="tools-view">
       <div class="tools-header">
         <h2 data-i18n="tools.title">🛠️ Tool-Manager</h2>
         <div class="tools-header-actions">
           <button type="button" id="tools-new-btn" class="btn btn-small btn-primary" data-i18n="tools.newBtn">+ Neues Tool</button>
+          <button type="button" id="tools-catalog-btn" class="btn btn-small btn-ghost" title="Tools aus GitHub laden oder aktualisieren" data-i18n="tools.catalogBtn" data-i18n-title="tools.catalogBtnTitle">☁️ GitHub-Katalog</button>
           <button type="button" id="tools-import-btn" class="btn btn-small btn-ghost" data-i18n="tools.importBtn">JSON importieren</button>
           <button type="button" id="tools-export-all-btn" class="btn btn-small btn-ghost" data-i18n="tools.exportAllBtn">Alle exportieren</button>
           <button type="button" id="tools-reset-btn" class="btn btn-small btn-ghost" title="Alle Standard-Tools wiederherstellen" data-i18n="tools.resetBtn" data-i18n-title="tools.resetTitle">↺ Zurücksetzen</button>
-          <button type="button" id="tools-close-btn" class="btn btn-small btn-ghost" data-i18n="tools.close">Schließen</button>
           <input type="file" id="tools-import-input" accept=".json,application/json" hidden />
         </div>
       </div>
@@ -440,6 +521,22 @@
       <div id="tools-list" class="tools-list"></div>
     </div>
 
+    <!-- GitHub-Katalog-Ansicht -->
+    <div id="tools-catalog-view" class="tools-view" hidden>
+      <div class="tools-header">
+        <div class="tools-editor-title-group">
+          <button type="button" id="tools-catalog-back-btn" class="btn btn-small btn-ghost" data-i18n="tools.backToList">← Zurück</button>
+          <h2 data-i18n="tools.catalogTitle">☁️ GitHub Tool-Katalog</h2>
+        </div>
+        <div class="tools-header-actions">
+          <button type="button" id="tools-catalog-update-all-btn" class="btn btn-small btn-primary" hidden></button>
+          <button type="button" id="tools-catalog-refresh-btn" class="btn btn-small btn-ghost" data-i18n="tools.catalogRefresh">⟳ Neu laden</button>
+        </div>
+      </div>
+      <div id="tools-catalog-status" class="tools-catalog-status"></div>
+      <div id="tools-catalog-list" class="tools-list"></div>
+    </div>
+
     <!-- Editor-Ansicht -->
     <form id="tool-editor-form" class="tools-view tool-editor-form" hidden novalidate>
       <div class="tools-header">
@@ -447,7 +544,6 @@
           <button type="button" id="tool-editor-back-btn" class="btn btn-small btn-ghost" data-i18n="tools.backToList">← Zurück</button>
           <h2 id="tool-editor-title" data-i18n="tools.editorTitleNew">Neues Tool erstellen</h2>
         </div>
-        <button type="button" id="tool-editor-close-btn" class="btn btn-small btn-ghost" data-i18n="tools.close">Schließen</button>
       </div>
 
       <div class="tool-editor-body">
@@ -456,6 +552,10 @@
             <label for="tool-name" data-i18n="tools.fieldName">Tool-Name (snake_case)</label>
             <input type="text" id="tool-name" placeholder="z. B. get_weather" data-i18n-placeholder="tools.fieldNamePlaceholder" autocomplete="off" />
             <small class="hint" data-i18n="tools.fieldNameHint">Nur Buchstaben, Ziffern, Unterstrich und Bindestrich ([a-zA-Z0-9_-]).</small>
+          </div>
+          <div class="tool-field tool-field-version">
+            <label for="tool-version" data-i18n="tools.fieldVersion">Version</label>
+            <input type="text" id="tool-version" placeholder="1.0.0" autocomplete="off" spellcheck="false" />
           </div>
           <div class="tool-field tool-field-runtime">
             <label for="tool-runtime" data-i18n="tools.fieldRuntime">Sprache / Laufzeit</label>
@@ -528,6 +628,11 @@
 
   <!-- Server-Manager & Server-Editor -->
   <dialog id="servers-dialog" class="servers-dialog">
+    <button type="button" id="servers-close-btn" class="dialog-win-close-btn" title="Schließen" aria-label="Schließen" data-i18n-title="dialog.close" data-i18n-aria-label="dialog.close">
+      <svg class="icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+        <path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/>
+      </svg>
+    </button>
     <!-- Listenansicht -->
     <div id="servers-list-view" class="tools-view">
       <div class="tools-header">
@@ -537,7 +642,6 @@
           <button type="button" id="servers-test-all-btn" class="btn btn-small btn-ghost" data-i18n="servers.testAllBtn">⚡ Alle testen</button>
           <button type="button" id="servers-import-btn" class="btn btn-small btn-ghost" data-i18n="servers.importBtn">JSON importieren</button>
           <button type="button" id="servers-export-all-btn" class="btn btn-small btn-ghost" data-i18n="servers.exportAllBtn">Alle exportieren</button>
-          <button type="button" id="servers-close-btn" class="btn btn-small btn-ghost" data-i18n="servers.close">Schließen</button>
           <input type="file" id="servers-import-input" accept=".json,application/json" hidden />
         </div>
       </div>
@@ -551,7 +655,6 @@
           <button type="button" id="server-editor-back-btn" class="btn btn-small btn-ghost" data-i18n="servers.backToList">← Zurück</button>
           <h2 id="server-editor-title" data-i18n="servers.editorTitleNew">Neuen Server hinzufügen</h2>
         </div>
-        <button type="button" id="server-editor-close-btn" class="btn btn-small btn-ghost" data-i18n="servers.close">Schließen</button>
       </div>
 
       <div class="tool-editor-body">
@@ -605,6 +708,11 @@
 
   <!-- Proxy-Authentifizierungs-Dialog -->
   <dialog id="proxy-auth-dialog" class="proxy-auth-dialog">
+    <button type="button" id="proxy-auth-close-btn" class="dialog-win-close-btn" title="Schließen" aria-label="Schließen" data-i18n-title="dialog.close" data-i18n-aria-label="dialog.close">
+      <svg class="icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+        <path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/>
+      </svg>
+    </button>
     <form id="proxy-auth-form" method="dialog" class="settings-form">
       <h2 data-i18n="proxyAuth.title">🔒 Proxy-Authentifizierung</h2>
       <p id="proxy-auth-desc" class="hint"></p>
@@ -627,6 +735,11 @@
 
   <!-- Tool-Bestätigungs-Dialog -->
   <dialog id="tool-confirm-dialog" class="tool-confirm-dialog">
+    <button type="button" id="tool-confirm-close-btn" class="dialog-win-close-btn" title="Schließen" aria-label="Schließen" data-i18n-title="dialog.close" data-i18n-aria-label="dialog.close">
+      <svg class="icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+        <path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/>
+      </svg>
+    </button>
     <div class="settings-form">
       <h2 data-i18n="toolConfirm.title">🛡️ Tool-Ausführung bestätigen</h2>
       <p id="tool-confirm-desc" class="hint" data-i18n="toolConfirm.desc">Das Modell möchte folgendes Tool ausführen:</p>
