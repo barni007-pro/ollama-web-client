@@ -39,6 +39,8 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
 
 ### 🛠️ Clientseitiges Tool-Calling, Coding-Assistent & Tool-Manager
 - **Visueller Tool-Manager & Editor**: Erstelle, bearbeite, aktiviere/deaktiviere, importiere, exportiere (JSON) oder setze Tools direkt im Browser zurück.
+  - **Tool-Versionierung (`toolVersion`)**: Jedes Tool besitzt eine SemVer-Version (z. B. `1.0.0`), die als Badge im Tool-Manager angezeigt und im Tool-Editor gepflegt werden kann; lokal bearbeitete Tools werden automatisch markiert (`angepasst`).
+  - **Tools direkt aus GitHub laden & aktualisieren (`☁️ GitHub-Katalog`)**: Durchsuche, installiere oder aktualisiere offizielle Tools direkt aus GitHub (`tools/index.json`) heraus im Tool-Manager – ganz ohne komplettes App-Update. Vergleicht automatisch installierte und Online-Versionen, unterstützt **Alle aktualisieren** und **Neu laden**, prüft `minAppVersion`-Kompatibilität, behält den Aktiviert-Status beim Update bei und warnt vor dem Überschreiben lokal angepasster Tools.
   - Visueller **Parameter-Builder** (`string`, `number`, `boolean`, Pflichtfeld-Flag).
   - **Bestätigung vor Ausführung (`requireConfirmation`)**: Optionales Sicherheits-Flag pro Tool (mit `🛡️ Bestätigung`-Badge in der Tool-Liste). Vor der Ausführung im Chat öffnet sich ein Bestätigungs-Dialog mit Tool-Name, Laufzeit, aktivem Workspace, hervorgehobenem Kommando und allen Parametern zum **Ausführen** oder **Ablehnen**.
   - **Sammel-Umschalter im Tool-Manager**: Ein-Klick-Buttons zum gemeinsamen Aktivieren/Deaktivieren aller `coding_*`-Tools sowie aller Tools insgesamt.
@@ -46,8 +48,13 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
   - Code-Editor mit Syntax-Highlighting und konfigurierbarem Ausführungs-Timeout (`100 ms` – `120.000 ms`).
   - Integrierter **Sandbox-Tester**, um Tools vor dem Einsatz im Chat mit eigenen JSON-Argumenten zu testen.
   - Konfigurierbare maximale Anzahl von Tool-Calling-Durchläufen pro Nachricht (Standard: `20`).
+
+| Tool-Manager & GitHub-Katalog | Tool-Editor & Sandbox-Tester |
+| :---: | :---: |
+| ![Tool-Manager](screenshots/04.png) | ![Tool-Editor](screenshots/03.png) |
+
 - **Workspace-Auswahl in der Seitenleiste**:
-  - Lege direkt in der Seitenleiste im Bereich **Tools** dein lokales Projektverzeichnis fest – per Texteingabe oder über den nativen **Ordner-Auswahldialog (`📁`)** via `/api/tools/pick-folder` (Windows, macOS, Linux).
+  - Lege direkt in der Seitenleiste im Bereich **Tools** dein lokales Projektverzeichnis fest – per Texteingabe oder über den nativen **Ordner-Auswahldialog** via `/api/tools/pick-folder` (Windows, macOS, Linux).
   - Der gewählte Workspace wird automatisch als Arbeitsverzeichnis (`cwd`) und `CODING_WORKSPACE_ROOT`-Schutzgrenze an lokale Python-Tools übergeben (Zugriffe außerhalb des Ordners werden blockiert) und bei aktiven `coding_*`-Tools automatisch im System-Prompt ergänzt.
 - **Zwei Ausführungs-Laufzeiten**:
   - **JavaScript (Web-Worker-Sandbox)**: Läuft isoliert im Browser-Web-Worker (ohne `importScripts`) mit `async/await`-, `fetch()`-Unterstützung und erzwungenen Timeouts.
@@ -66,9 +73,11 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
     - `coding_read_file` – Liest Textdateien mit Zeilennummern (vollständig oder per `start_line`/`end_line`).
     - `coding_write_file` *(Bestätigung aktiv)* – Erstellt, überschreibt oder erweitert Dateien inkl. Ordneranlage.
     - `coding_edit_file` *(Bestätigung aktiv)* – Gezieltes Search-&-Replace mit Zeilenendungs-Erhalt und Unified-Diff-Ausgabe.
+    - `coding_move_path` *(Bestätigung aktiv)* – Verschiebt oder benennt Dateien und Ordner sicher innerhalb des Workspaces um.
+    - `coding_copy_path` *(Bestätigung aktiv)* – Kopiert Dateien und Ordner rekursiv innerhalb des Workspaces.
     - `coding_delete_path` *(Bestätigung aktiv)* – Löscht Dateien oder Ordner mit Schutz gegen Root-/Home-/CWD-Löschung.
     - `coding_run_powershell` *(Bestätigung aktiv)* – Führt PowerShell-Kommandos im Workspace mit UTF-8-Ausgabe, Timeout, Exit-Code und Output-Begrenzung aus.
-  - Weitere Tool-Vorlagen liegen im Verzeichnis [`tools/`](tools/) (z. B. `web_search.json` für Tavily / SearXNG / Tagesschau sowie das Sammel-Bundle `coding_tools_bundle.json`).
+  - Alle Tool-Definitionen sowie das Katalog-Manifest (`index.json`) liegen im Verzeichnis [`tools/`](tools/) (inkl. `web_search.json` für Tavily / SearXNG / Tagesschau sowie das Sammel-Bundle `coding_tools_bundle.json`).
 
 ### 💾 Speichern, Laden & Exportieren
 - **Chat speichern & laden (JSON)**: Speichere vollständige Chat-Verläufe (Nachrichten, Anhänge und Modell-Metadaten) als JSON und lade sie später zum Weiterführen – ohne dein aktives Einstellungs-Profil zu überschreiben.
@@ -83,6 +92,8 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
   - **Automatische Migration**: Bisherige Einzel-Einstellungen im `localStorage` werden automatisch in ein initiales Profil `Standard` übernommen.
 - **Debug-Modus & Debug-Fenster**: Protokolliere rohe Ollama-API-Anfragen, Antworten und Fehler und inspiziere sie in einem eigenen Debug-Fenster.
 - **PWA & natives Desktop-Fenster**: Installierbar als Progressive Web App (Service Worker + Web App Manifest) oder unter Windows als eigenständiges, rahmenloses Desktop-Fenster startbar.
+
+![Einstellungs-Editor](screenshots/02.png)
 
 ---
 
@@ -310,16 +321,17 @@ docker compose up -d --build
 │   ├── files.js                 # Bild-, Text- & PDF-Anhangsverarbeitung (pdfjs-dist)
 │   ├── crop.js                  # Interaktiver Screenshot-Zuschneide-Dialog
 │   ├── pdfExport.js             # Vektor-PDF-Export über das Browser-Drucklayout
-│   ├── toolStorage.js           # Tool-Persistenz, Validierung & JSON-Import/-Export
+│   ├── toolStorage.js           # Tool-Persistenz, Versionierung, Validierung & JSON-Import/-Export
+│   ├── toolCatalog.js           # Online-GitHub-Tool-Katalog & Versionsvergleich
 │   ├── toolSandbox.js           # Isolierte Web-Worker-(JS-) & Python-Tool-Ausführung
-│   ├── toolManagerUi.js         # Tool-Manager & visueller Tool-Editor
+│   ├── toolManagerUi.js         # Tool-Manager, GitHub-Katalog & visueller Tool-Editor
 │   ├── serverStorage.js         # Server-Profil-Persistenz, Migration & JSON-Import/-Export
 │   ├── serverManagerUi.js       # Server-Manager, Live-Verbindungstest & Server-Editor
 │   ├── settingsStorage.js       # Einstellungs-Profil-Persistenz, Migration & JSON-Import/-Export
 │   ├── settingsManagerUi.js     # Einstellungs-Manager & Profil-Editor
 │   ├── i18n.js                  # Deutsche & englische Übersetzungen
 │   └── style.css                # Styling & Druck-/PDF-Export-Styles
-└── tools/                       # Vorgefertigte JSON-Tool-Definitionen
+└── tools/                       # Versionierte JSON-Tool-Definitionen & Katalog-Manifest (index.json)
 ```
 
 ---

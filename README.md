@@ -39,6 +39,8 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
 
 ### 🛠️ Client-Side Tool Calling, Coding Assistant & Tool Manager
 - **Visual Tool Manager & Editor**: Create, edit, toggle, import, export (JSON), or reset tools directly in the browser.
+  - **Tool Versioning (`toolVersion`)**: Every tool carries a SemVer version (e.g. `1.0.0`) displayed as a badge in the Tool Manager and editable in the Tool Editor; locally edited tools are automatically flagged (`customized`).
+  - **Load & Update Tools from GitHub (`☁️ GitHub Catalog`)**: Browse, install, or update official tools directly from GitHub (`tools/index.json`) inside the Tool Manager—without needing a full app update. Automatically compares installed vs. online versions, supports **Update all** and **Reinstall**, checks `minAppVersion` compatibility, preserves each tool's enabled/disabled state on update, and warns before overwriting locally customized tools.
   - Visual **Parameter Builder** (`string`, `number`, `boolean`, required flags).
   - **Execution Confirmation (`requireConfirmation`)**: Optional per-tool safety flag (shown as a `🛡️ Confirm` badge in the tool list). Before running in chat, an interactive confirmation dialog displays the tool name, runtime, active workspace, highlighted command, and JSON parameters so you can **Run** or **Deny**.
   - **Bulk Toggle Controls**: One-click buttons in the Tool Manager to enable/disable all `coding_*` tools together or toggle all tools at once.
@@ -46,8 +48,13 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
   - Syntax-highlighted code editor with configurable execution timeout (`100 ms` – `120,000 ms`).
   - Built-in **Sandbox Tester** to test tools with custom JSON arguments before using them in chat.
   - Configurable maximum tool-calling iterations per message (default: `20`).
+
+| Tool Manager & GitHub Catalog | Tool Editor & Sandbox Tester |
+| :---: | :---: |
+| ![Tool Manager](screenshots/04.png) | ![Tool Editor](screenshots/03.png) |
+
 - **Sidebar Workspace Selector**:
-  - Configure your local project directory directly in the **Tools** section of the sidebar—by typing a path or using the native OS **Folder Picker Dialog (`📁`)** via `/api/tools/pick-folder` (Windows, macOS, Linux).
+  - Configure your local project directory directly in the **Tools** section of the sidebar—by typing a path or using the native OS **Folder Picker Dialog** via `/api/tools/pick-folder` (Windows, macOS, Linux).
   - Automatically passed as both working directory (`cwd`) and `CODING_WORKSPACE_ROOT` sandbox boundary to local Python tools (blocking path traversal outside the workspace) and appended to the system prompt whenever `coding_*` tools are active.
 - **Dual Execution Runtimes**:
   - **JavaScript (Web Worker Sandbox)**: Runs isolated in a browser Web Worker (`importScripts` disabled) with `async/await` and `fetch()` support and enforced timeouts.
@@ -66,9 +73,11 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
     - `coding_read_file` – Reads text files with line numbers (full file or targeted `start_line`/`end_line` slices).
     - `coding_write_file` *(confirmation enabled)* – Creates, overwrites, or appends to files (auto-creating parent directories).
     - `coding_edit_file` *(confirmation enabled)* – Targeted search-and-replace editing preserving line endings with unified diff output.
+    - `coding_move_path` *(confirmation enabled)* – Moves or renames files and directories safely within the workspace.
+    - `coding_copy_path` *(confirmation enabled)* – Copies files and directories recursively within the workspace.
     - `coding_delete_path` *(confirmation enabled)* – Deletes files or folders with guards against root/home/CWD deletion.
     - `coding_run_powershell` *(confirmation enabled)* – Runs PowerShell commands in the workspace with UTF-8 output, timeout, exit code, and output truncation.
-  - Additional tool templates are available in the [`tools/`](tools/) directory (e.g., `web_search.json` for Tavily / SearXNG / Tagesschau, plus the combined `coding_tools_bundle.json`).
+  - All tool definitions and the catalog manifest (`index.json`) live in [`tools/`](tools/) (including `web_search.json` for Tavily / SearXNG / Tagesschau and the combined `coding_tools_bundle.json`).
 
 ### 💾 Save, Load & Export
 - **Save & Load Chat (JSON)**: Save complete chat histories (messages, attachments, and model metadata) as JSON and reload them later to resume conversations without overwriting your active settings profile.
@@ -83,6 +92,8 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
   - **Automatic Migration**: Existing single settings in `localStorage` are automatically migrated into an initial `Standard` profile.
 - **Debug Mode & Console**: Toggle debug logging and inspect raw Ollama API requests, responses, and errors in a dedicated Debug Window.
 - **PWA & Native Desktop Window**: Installable as a Progressive Web App (Service Worker + Web App Manifest) or launchable on Windows as a standalone, chromeless desktop window.
+
+![Settings Profile Editor](screenshots/02.png)
 
 ---
 
@@ -310,16 +321,17 @@ docker compose up -d --build
 │   ├── files.js                 # Image, text & PDF attachment processing (pdfjs-dist)
 │   ├── crop.js                  # Interactive screenshot crop dialog
 │   ├── pdfExport.js             # Vector PDF export via browser print layout
-│   ├── toolStorage.js           # Tool persistence, validation & JSON import/export
+│   ├── toolStorage.js           # Tool persistence, versioning, validation & JSON import/export
+│   ├── toolCatalog.js           # Online GitHub tool catalog & version comparison
 │   ├── toolSandbox.js           # Isolated Web Worker (JS) & Python tool execution
-│   ├── toolManagerUi.js         # Tool Manager & visual Tool Editor UI
+│   ├── toolManagerUi.js         # Tool Manager, GitHub Catalog & visual Tool Editor UI
 │   ├── serverStorage.js         # Server profile persistence, migration & JSON import/export
 │   ├── serverManagerUi.js       # Server Manager, live status tester & Server Editor UI
 │   ├── settingsStorage.js       # Settings profile persistence, migration & JSON import/export
 │   ├── settingsManagerUi.js     # Settings Manager & Settings Profile Editor UI
 │   ├── i18n.js                  # English & German translations
 │   └── style.css                # Styling & print/PDF export styles
-└── tools/                       # Pre-packaged JSON tool definitions
+└── tools/                       # Versioned JSON tool definitions & catalog manifest (index.json)
 ```
 
 ---
