@@ -1,7 +1,7 @@
 {
   "id": "coding_delete_path_v1",
   "version": 1,
-  "toolVersion": "1.0.0",
+  "toolVersion": "1.1.0",
   "enabled": false,
   "requireConfirmation": true,
   "runtime": "python",
@@ -11,7 +11,7 @@
     "type": "function",
     "function": {
       "name": "coding_delete_path",
-      "description": "Löscht eine Datei oder ein Verzeichnis (mit Schutz gegen das Löschen von Laufwerks-Roots oder Home-Ordner).",
+      "description": "Löscht eine Datei oder ein Verzeichnis (mit Schutz gegen das Löschen von Laufwerks-Roots, Home-Ordner oder Workspace-Root).",
       "parameters": {
         "type": "object",
         "properties": {
@@ -21,6 +21,7 @@
           },
           "recursive": {
             "type": "boolean",
+            "default": false,
             "description": "Muss true sein, um nicht-leere Verzeichnisse rekursiv zu löschen (Standard: false)."
           }
         },
@@ -30,5 +31,5 @@
       }
     }
   },
-  "script": "import json\nimport shutil\nimport os\nfrom pathlib import Path\n\ndef resolve_safe_path(raw_path, default=\".\"):\n    p = str(raw_path or \"\").strip() or default\n    target = Path(p).expanduser()\n    if not target.is_absolute():\n        target = Path.cwd() / target\n    resolved = target.resolve()\n    ws_root = os.environ.get(\"CODING_WORKSPACE_ROOT\", \"\").strip()\n    if ws_root:\n        root_resolved = Path(ws_root).expanduser().resolve()\n        try:\n            resolved.relative_to(root_resolved)\n        except ValueError:\n            raise ValueError(f\"Pfad liegt außerhalb von CODING_WORKSPACE_ROOT ({root_resolved}): {resolved}\")\n    return resolved\n\ndef main():\n    try:\n        raw_path = str(args.get(\"path\") or \"\").strip()\n        if not raw_path:\n            print(json.dumps({\"error\": \"Parameter 'path' darf nicht leer sein.\"}, ensure_ascii=False))\n            return\n\n        recursive = bool(args.get(\"recursive\", False))\n        target = resolve_safe_path(raw_path)\n\n        # Sicherheits-Guard: niemals Root, Home oder aktuelles Arbeitsverzeichnis löschen\n        forbidden = {\n            target.anchor and Path(target.anchor).resolve(),\n            Path.home().resolve(),\n            Path.cwd().resolve(),\n        }\n        if target in forbidden or target.parent == target:\n            print(json.dumps({\"error\": f\"Sicherheits-Block: Pfad darf nicht gelöscht werden: {target}\"}, ensure_ascii=False))\n            return\n\n        if not target.exists() and not target.is_symlink():\n            print(json.dumps({\"error\": f\"Pfad existiert nicht: {target}\"}, ensure_ascii=False))\n            return\n\n        if target.is_file() or target.is_symlink():\n            target.unlink()\n            kind = \"file\"\n        else:\n            has_children = any(target.iterdir())\n            if has_children and not recursive:\n                print(json.dumps({\n                    \"error\": f\"Verzeichnis ist nicht leer. Setze recursive=true zum Löschen: {target}\"\n                }, ensure_ascii=False))\n                return\n            shutil.rmtree(target)\n            kind = \"directory\"\n\n        print(json.dumps({\n            \"ok\": True,\n            \"deleted\": str(target),\n            \"type\": kind,\n        }, indent=2, ensure_ascii=False))\n    except Exception as exc:\n        print(json.dumps({\"error\": str(exc)}, ensure_ascii=False))\n\nmain()\n"
+  "script": "import json\nimport shutil\nimport os\nfrom pathlib import Path\n\ndef to_bool(val, default=False):\n    if val is None:\n        return default\n    if isinstance(val, bool):\n        return val\n    if isinstance(val, (int, float)):\n        return val != 0\n    s = str(val).strip().lower()\n    if s in (\"true\", \"1\", \"yes\", \"ja\", \"on\"):\n        return True\n    if s in (\"false\", \"0\", \"no\", \"nein\", \"off\", \"\"):\n        return False\n    raise ValueError(f\"Ungültiger Boolean-Wert: {val!r}\")\n\ndef get_workspace_root():\n    ws_root = os.environ.get(\"CODING_WORKSPACE_ROOT\", \"\").strip()\n    return Path(ws_root).expanduser().resolve() if ws_root else Path.cwd().resolve()\n\ndef resolve_safe_path(raw_path, default=\".\"):\n    p = str(raw_path or \"\").strip() or default\n    root_resolved = get_workspace_root()\n    target = Path(p).expanduser()\n    if not target.is_absolute():\n        target = Path.cwd() / target\n    resolved = target.resolve()\n    try:\n        resolved.relative_to(root_resolved)\n    except ValueError:\n        raise ValueError(f\"Pfad liegt außerhalb des Workspaces ({root_resolved}): {resolved}\")\n    return resolved\n\ndef main():\n    try:\n        raw_path = str(args.get(\"path\") or \"\").strip()\n        if not raw_path:\n            print(json.dumps({\"error\": \"Parameter 'path' darf nicht leer sein.\"}, ensure_ascii=False))\n            return\n\n        recursive = to_bool(args.get(\"recursive\"), False)\n        target = resolve_safe_path(raw_path)\n\n        # Sicherheits-Guard: niemals Root, Home, CWD oder Workspace-Root löschen\n        forbidden = {\n            target.anchor and Path(target.anchor).resolve(),\n            Path.home().resolve(),\n            Path.cwd().resolve(),\n            get_workspace_root(),\n        }\n        if target in forbidden or target.parent == target:\n            print(json.dumps({\"error\": f\"Sicherheits-Block: Pfad darf nicht gelöscht werden: {target}\"}, ensure_ascii=False))\n            return\n\n        if not target.exists() and not target.is_symlink():\n            print(json.dumps({\"error\": f\"Pfad existiert nicht: {target}\"}, ensure_ascii=False))\n            return\n\n        if target.is_file() or target.is_symlink():\n            target.unlink()\n            kind = \"file\"\n        else:\n            has_children = any(target.iterdir())\n            if has_children and not recursive:\n                print(json.dumps({\n                    \"error\": f\"Verzeichnis ist nicht leer. Setze recursive=true zum Löschen: {target}\"\n                }, ensure_ascii=False))\n                return\n            shutil.rmtree(target)\n            kind = \"directory\"\n\n        print(json.dumps({\n            \"ok\": True,\n            \"deleted\": str(target),\n            \"type\": kind,\n        }, indent=2, ensure_ascii=False))\n    except Exception as exc:\n        print(json.dumps({\"error\": str(exc)}, ensure_ascii=False))\n\nmain()\n"
 }

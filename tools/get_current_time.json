@@ -1,8 +1,10 @@
 {
   "id": "default_get_current_time",
   "version": 1,
-  "toolVersion": "1.0.0",
+  "toolVersion": "1.1.0",
   "enabled": true,
+  "requireConfirmation": false,
+  "runtime": "javascript",
   "timeoutMs": 5000,
   "systemHint": "Nutze das Tool get_current_time, wenn nach dem aktuellen Datum, Wochentag oder der aktuellen Uhrzeit gefragt wird.",
   "schema": {
@@ -22,5 +24,5 @@
       }
     }
   },
-  "script": "// Zugriff auf Parameter über `args`\nconst now = new Date();\nconst tz = (args && typeof args.timezone === 'string' && args.timezone.trim())\n  ? args.timezone.trim()\n  : Intl.DateTimeFormat().resolvedOptions().timeZone;\n\nconst formatted = new Intl.DateTimeFormat('de-DE', {\n  timeZone: tz,\n  dateStyle: 'full',\n  timeStyle: 'long',\n}).format(now);\n\nreturn {\n  iso: now.toISOString(),\n  timezone: tz,\n  formatted,\n  unixTimestamp: Math.floor(now.getTime() / 1000),\n};"
+  "script": "try {\n  const now = new Date();\n  const tz = (args && typeof args.timezone === 'string' && args.timezone.trim())\n    ? args.timezone.trim()\n    : Intl.DateTimeFormat().resolvedOptions().timeZone;\n\n  const formatted = new Intl.DateTimeFormat('de-DE', {\n    timeZone: tz,\n    dateStyle: 'full',\n    timeStyle: 'long',\n  }).format(now);\n\n  return {\n    iso: now.toISOString(),\n    timezone: tz,\n    formatted,\n    unixTimestamp: Math.floor(now.getTime() / 1000),\n  };\n} catch (err) {\n  return {\n    error: `Ungültige Zeitzone oder Formatierungsfehler: ${err?.message || String(err)}. Bitte eine gültige IANA-Zeitzone wie \"Europe/Berlin\" oder \"UTC\" angeben.`,\n  };\n}"
 }

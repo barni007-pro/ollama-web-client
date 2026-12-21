@@ -1,30 +1,39 @@
 {
   "id": "coding_find_files_v1",
   "version": 1,
-  "toolVersion": "1.0.0",
+  "toolVersion": "1.1.0",
   "enabled": false,
   "requireConfirmation": false,
   "runtime": "python",
   "timeoutMs": 30000,
-  "systemHint": "Nutze coding_find_files, um Dateien im Projekt anhand ihres Namens oder Glob-Musters (z. B. '*.py', '*service*') schnell zu finden.",
+  "systemHint": "Nutze coding_find_files, um Dateien im Projekt anhand ihres Namens oder Glob-Musters (z. B. '*.py', '**/*.json', '*service*') schnell zu finden.",
   "schema": {
     "type": "function",
     "function": {
       "name": "coding_find_files",
-      "description": "Sucht rekursiv nach Dateien anhand eines Glob-/Namensmusters.",
+      "description": "Sucht rekursiv nach Dateien anhand eines Glob-/Namensmusters (unterstützt auch '**').",
       "parameters": {
         "type": "object",
         "properties": {
           "pattern": {
             "type": "string",
-            "description": "Glob-Muster für Dateiname oder relativen Pfad, z. B. '*.ts', '*test*', 'src/*.js'."
+            "description": "Glob-Muster für Dateiname oder relativen Pfad, z. B. '*.ts', '**/*.json', 'src/*.js'."
           },
           "path": {
             "type": "string",
+            "default": ".",
             "description": "Startverzeichnis für die Suche (Standard: '.')."
+          },
+          "include_hidden": {
+            "type": "boolean",
+            "default": false,
+            "description": "Versteckte Dateien/Ordner (beginnend mit '.') einschließen (Standard: false)."
           },
           "max_results": {
             "type": "number",
+            "minimum": 1,
+            "maximum": 500,
+            "default": 100,
             "description": "Maximale Anzahl Treffer (Standard: 100, max. 500)."
           }
         },
@@ -34,5 +43,5 @@
       }
     }
   },
-  "script": "import fnmatch\nimport json\nimport os\nfrom pathlib import Path\n\ndef resolve_safe_path(raw_path, default=\".\"):\n    p = str(raw_path or \"\").strip() or default\n    target = Path(p).expanduser()\n    if not target.is_absolute():\n        target = Path.cwd() / target\n    resolved = target.resolve()\n    ws_root = os.environ.get(\"CODING_WORKSPACE_ROOT\", \"\").strip()\n    if ws_root:\n        root_resolved = Path(ws_root).expanduser().resolve()\n        try:\n            resolved.relative_to(root_resolved)\n        except ValueError:\n            raise ValueError(f\"Pfad liegt außerhalb von CODING_WORKSPACE_ROOT ({root_resolved}): {resolved}\")\n    return resolved\n\nSKIP_DIRS = {\n    \".git\", \"node_modules\", \"dist\", \"build\", \"__pycache__\",\n    \".venv\", \"venv\", \".next\", \".nuxt\", \".cache\", \"coverage\",\n    \"target\", \"bin\", \"obj\", \".idea\", \".vs\"\n}\n\ndef main():\n    try:\n        pattern = str(args.get(\"pattern\") or \"\").strip()\n        if not pattern:\n            print(json.dumps({\"error\": \"Parameter 'pattern' darf nicht leer sein.\"}, ensure_ascii=False))\n            return\n\n        root = resolve_safe_path(args.get(\"path\"), \".\")\n        if not root.exists() or not root.is_dir():\n            print(json.dumps({\"error\": f\"Verzeichnis nicht gefunden: {root}\"}, ensure_ascii=False))\n            return\n\n        max_results = int(args.get(\"max_results\") or 100)\n        max_results = max(1, min(500, max_results))\n        pat_lower = pattern.replace(\"\\\\\", \"/\").lower()\n\n        matches = []\n        truncated = False\n\n        for dirpath, dirnames, filenames in os.walk(root):\n            dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not d.startswith(\".\"))\n            for fname in sorted(filenames):\n                full_path = Path(dirpath) / fname\n                rel_posix = full_path.relative_to(root).as_posix()\n                if (\n                    fnmatch.fnmatch(fname.lower(), pat_lower)\n                    or fnmatch.fnmatch(rel_posix.lower(), pat_lower)\n                ):\n                    matches.append(rel_posix)\n                    if len(matches) >= max_results:\n                        truncated = True\n                        break\n            if truncated:\n                break\n\n        print(json.dumps({\n            \"path\": str(root),\n            \"pattern\": pattern,\n            \"count\": len(matches),\n            \"truncated\": truncated,\n            \"files\": matches,\n        }, indent=2, ensure_ascii=False))\n    except Exception as exc:\n        print(json.dumps({\"error\": str(exc)}, ensure_ascii=False))\n\nmain()\n"
+  "script": "import fnmatch\nimport json\nimport os\nimport re\nfrom pathlib import Path\n\ndef to_bool(val, default=False):\n    if val is None:\n        return default\n    if isinstance(val, bool):\n        return val\n    if isinstance(val, (int, float)):\n        return val != 0\n    s = str(val).strip().lower()\n    if s in (\"true\", \"1\", \"yes\", \"ja\", \"on\"):\n        return True\n    if s in (\"false\", \"0\", \"no\", \"nein\", \"off\", \"\"):\n        return False\n    raise ValueError(f\"Ungültiger Boolean-Wert: {val!r}\")\n\ndef to_int(val, default, min_val=None, max_val=None, name=\"Parameter\"):\n    if val is None or (isinstance(val, str) and val.strip() == \"\"):\n        num = default\n    elif isinstance(val, bool):\n        raise ValueError(f\"Parameter '{name}' muss eine Zahl sein, kein Boolean.\")\n    else:\n        try:\n            num = int(val)\n        except (ValueError, TypeError):\n            raise ValueError(f\"Parameter '{name}' muss eine ganze Zahl sein, erhalten: {val!r}\")\n    if min_val is not None:\n        num = max(min_val, num)\n    if max_val is not None:\n        num = min(max_val, num)\n    return num\n\ndef get_workspace_root():\n    ws_root = os.environ.get(\"CODING_WORKSPACE_ROOT\", \"\").strip()\n    return Path(ws_root).expanduser().resolve() if ws_root else Path.cwd().resolve()\n\ndef resolve_safe_path(raw_path, default=\".\"):\n    p = str(raw_path or \"\").strip() or default\n    root_resolved = get_workspace_root()\n    target = Path(p).expanduser()\n    if not target.is_absolute():\n        target = Path.cwd() / target\n    resolved = target.resolve()\n    try:\n        resolved.relative_to(root_resolved)\n    except ValueError:\n        raise ValueError(f\"Pfad liegt außerhalb des Workspaces ({root_resolved}): {resolved}\")\n    return resolved\n\ndef glob_to_regex(pat):\n    # Unterstützt ** (0 oder mehr Verzeichnisebenen), * (ohne /), ? (ohne /)\n    out = [\"^\"]\n    i = 0\n    n = len(pat)\n    while i < n:\n        c = pat[i]\n        if c == \"*\":\n            if i + 1 < n and pat[i + 1] == \"*\":\n                if i + 2 < n and pat[i + 2] == \"/\":\n                    out.append(\"(?:.*/)?\")\n                    i += 3\n                else:\n                    out.append(\".*\")\n                    i += 2\n            else:\n                out.append(\"[^/]*\")\n                i += 1\n        elif c == \"?\":\n            out.append(\"[^/]\")\n            i += 1\n        else:\n            out.append(re.escape(c))\n            i += 1\n    out.append(\"$\")\n    return re.compile(\"\".join(out), re.IGNORECASE)\n\nSKIP_DIRS = {\n    \".git\", \"node_modules\", \"dist\", \"build\", \"__pycache__\",\n    \".venv\", \"venv\", \".next\", \".nuxt\", \".cache\", \"coverage\",\n    \"target\", \"bin\", \"obj\", \".idea\", \".vs\"\n}\n\ndef main():\n    try:\n        pattern = str(args.get(\"pattern\") or \"\").strip()\n        if not pattern:\n            print(json.dumps({\"error\": \"Parameter 'pattern' darf nicht leer sein.\"}, ensure_ascii=False))\n            return\n\n        root = resolve_safe_path(args.get(\"path\"), \".\")\n        if not root.exists() or not root.is_dir():\n            print(json.dumps({\"error\": f\"Verzeichnis nicht gefunden: {root}\"}, ensure_ascii=False))\n            return\n\n        include_hidden = to_bool(args.get(\"include_hidden\"), False)\n        max_results = to_int(args.get(\"max_results\"), 100, min_val=1, max_val=500, name=\"max_results\")\n        pat_norm = pattern.replace(\"\\\\\", \"/\")\n        has_slash = \"/\" in pat_norm\n        pat_regex = glob_to_regex(pat_norm)\n\n        matches = []\n        truncated = False\n\n        for dirpath, dirnames, filenames in os.walk(root):\n            dirnames[:] = sorted(\n                d for d in dirnames\n                if d not in SKIP_DIRS and (include_hidden or not d.startswith(\".\"))\n            )\n            for fname in sorted(filenames):\n                if not include_hidden and fname.startswith(\".\"):\n                    continue\n                full_path = Path(dirpath) / fname\n                rel_posix = full_path.relative_to(root).as_posix()\n                matched = (\n                    bool(pat_regex.match(rel_posix))\n                    if has_slash\n                    else (fnmatch.fnmatch(fname.lower(), pat_norm.lower()) or bool(pat_regex.match(rel_posix)))\n                )\n                if matched:\n                    matches.append(rel_posix)\n                    if len(matches) >= max_results:\n                        truncated = True\n                        break\n            if truncated:\n                break\n\n        print(json.dumps({\n            \"path\": str(root),\n            \"pattern\": pattern,\n            \"count\": len(matches),\n            \"truncated\": truncated,\n            \"files\": matches,\n        }, indent=2, ensure_ascii=False))\n    except Exception as exc:\n        print(json.dumps({\"error\": str(exc)}, ensure_ascii=False))\n\nmain()\n"
 }

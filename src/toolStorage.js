@@ -97,16 +97,43 @@ export function normalizeTool(raw) {
   const rawParams = fn.parameters && typeof fn.parameters === 'object' ? fn.parameters : {};
   const rawProps = rawParams.properties && typeof rawParams.properties === 'object' ? rawParams.properties : {};
   const properties = {};
-  const allowedTypes = new Set(['string', 'number', 'boolean']);
+  const allowedTypes = new Set(['string', 'number', 'integer', 'boolean', 'array']);
 
   for (const [key, def] of Object.entries(rawProps)) {
     const propName = key.trim();
     if (!propName || !def || typeof def !== 'object') continue;
     const type = allowedTypes.has(def.type) ? def.type : 'string';
-    properties[propName] = {
+    const prop = {
       type,
       description: typeof def.description === 'string' ? def.description : '',
     };
+    if (Array.isArray(def.enum) && def.enum.length > 0) {
+      const cleanEnum = def.enum.filter(
+        (v) => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean',
+      );
+      if (cleanEnum.length > 0) prop.enum = cleanEnum;
+    }
+    if (typeof def.minimum === 'number' && Number.isFinite(def.minimum)) {
+      prop.minimum = def.minimum;
+    }
+    if (typeof def.maximum === 'number' && Number.isFinite(def.maximum)) {
+      prop.maximum = def.maximum;
+    }
+    if (typeof def.pattern === 'string' && def.pattern.trim()) {
+      prop.pattern = def.pattern;
+    }
+    if (
+      typeof def.default === 'string' ||
+      (typeof def.default === 'number' && Number.isFinite(def.default)) ||
+      typeof def.default === 'boolean'
+    ) {
+      prop.default = def.default;
+    }
+    if (type === 'array' && def.items && typeof def.items === 'object') {
+      const itemType = allowedTypes.has(def.items.type) ? def.items.type : 'string';
+      prop.items = { type: itemType };
+    }
+    properties[propName] = prop;
   }
 
   const validPropNames = new Set(Object.keys(properties));

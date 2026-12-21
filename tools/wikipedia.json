@@ -1,8 +1,10 @@
 {
   "id": "wikipedia_v1",
   "version": 1,
-  "toolVersion": "1.0.0",
+  "toolVersion": "1.1.0",
   "enabled": true,
+  "requireConfirmation": false,
+  "runtime": "javascript",
   "timeoutMs": 20000,
   "systemHint": "Nutze das Tool wikipedia, wenn nach enzyklopädischem Wissen, Definitionen, historischen Ereignissen, Personen, Orten oder technischen Konzepten gefragt wird.",
   "schema": {
@@ -19,14 +21,20 @@
           },
           "lang": {
             "type": "string",
+            "pattern": "^[a-z]{2,3}$",
+            "default": "de",
             "description": "Optionaler Sprachcode der Wikipedia (Standard: \"de\", z. B. \"en\", \"fr\")."
           },
           "intro_only": {
             "type": "boolean",
+            "default": false,
             "description": "Wenn true, wird nur die kompakte Einleitung statt des ausführlichen Artikels geladen (Standard: false)."
           },
           "max_chars": {
             "type": "number",
+            "minimum": 500,
+            "maximum": 20000,
+            "default": 6000,
             "description": "Maximale Zeichenanzahl des zurückgegebenen Textes (Standard: 6000, max. 20000)."
           }
         },
@@ -36,5 +44,5 @@
       }
     }
   },
-  "script": "const topic = String(args?.topic ?? '').trim();\nif (!topic) {\n  return { error: 'Bitte gib ein Thema (Parameter \"topic\") an.' };\n}\n\nconst requestedLang = String(args?.lang ?? 'de').trim().toLowerCase();\nconst lang = /^[a-z]{2,3}$/.test(requestedLang) ? requestedLang : 'de';\nconst introOnly = Boolean(args?.intro_only);\nconst maxChars = Math.max(500, Math.min(20000, Number(args?.max_chars) || 6000));\n\nconst fetchWikiArticle = async (wikiLang) => {\n  const apiBase = `https://${wikiLang}.wikipedia.org/w/api.php`;\n\n  // 1. Passenden Artikel über die Wikipedia-Suche finden\n  const searchUrl = `${apiBase}?action=query&list=search&srsearch=${encodeURIComponent(topic)}&srlimit=5&utf8=1&format=json&origin=*`;\n  const searchRes = await fetch(searchUrl);\n  if (!searchRes.ok) throw new Error(`Wikipedia-Suche (${wikiLang}) HTTP ${searchRes.status}`);\n  const searchData = await searchRes.json();\n  const hits = searchData?.query?.search || [];\n  if (hits.length === 0) return null;\n\n  const bestTitle = hits[0].title;\n\n  // 2. Vollständigen Klartext-Auszug (oder nur Einleitung) des besten Treffers abrufen\n  const extractParams = new URLSearchParams({\n    action: 'query',\n    prop: 'extracts|info',\n    inprop: 'url',\n    titles: bestTitle,\n    explaintext: '1',\n    redirects: '1',\n    format: 'json',\n    origin: '*',\n  });\n  if (introOnly) {\n    extractParams.set('exintro', '1');\n  }\n\n  const articleRes = await fetch(`${apiBase}?${extractParams.toString()}`);\n  if (!articleRes.ok) throw new Error(`Wikipedia-Artikel (${wikiLang}) HTTP ${articleRes.status}`);\n  const articleData = await articleRes.json();\n  const pages = articleData?.query?.pages || {};\n  const page = Object.values(pages)[0];\n  if (!page || page.missing !== undefined) return null;\n\n  const rawText = String(page.extract || '').trim();\n  const truncated = rawText.length > maxChars;\n  const content = truncated\n    ? rawText.slice(0, maxChars).trim() + `\\n\\n[… gekürzt nach ${maxChars} von ${rawText.length} Zeichen]`\n    : rawText;\n\n  return {\n    language: wikiLang,\n    title: page.title || bestTitle,\n    url: page.fullurl || `https://${wikiLang}.wikipedia.org/wiki/${encodeURIComponent((page.title || bestTitle).replace(/ /g, '_'))}`,\n    length: rawText.length,\n    truncated,\n    content,\n    related_titles: hits.slice(1).map((h) => h.title),\n  };\n};\n\nlet result = await fetchWikiArticle(lang);\n\n// Automatischer Fallback auf Englisch, falls auf Deutsch nichts gefunden wurde\nif (!result && lang !== 'en') {\n  result = await fetchWikiArticle('en');\n}\n\nif (!result) {\n  return { error: `Kein Wikipedia-Artikel zu \"${topic}\" gefunden.` };\n}\n\nreturn result;"
+  "script": "const FETCH_TIMEOUT_MS = 10000;\n\nconst toBool = (val, fallback = false) => {\n  if (val === undefined || val === null) return fallback;\n  if (typeof val === 'boolean') return val;\n  if (typeof val === 'number') return val !== 0;\n  const s = String(val).trim().toLowerCase();\n  if (['true', '1', 'yes', 'ja', 'on'].includes(s)) return true;\n  if (['false', '0', 'no', 'nein', 'off', ''].includes(s)) return false;\n  return fallback;\n};\n\nconst fetchWithTimeout = async (url, timeoutMs = FETCH_TIMEOUT_MS) => {\n  const ac = new AbortController();\n  const timer = setTimeout(() => ac.abort(), timeoutMs);\n  try {\n    return await fetch(url, { signal: ac.signal });\n  } finally {\n    clearTimeout(timer);\n  }\n};\n\ntry {\n  const topic = String(args?.topic ?? '').trim();\n  if (!topic) {\n    return { error: 'Bitte gib ein Thema (Parameter \"topic\") an.' };\n  }\n\n  const requestedLang = String(args?.lang ?? 'de').trim().toLowerCase();\n  const lang = /^[a-z]{2,3}$/.test(requestedLang) ? requestedLang : 'de';\n  const introOnly = toBool(args?.intro_only, false);\n  const maxChars = Math.max(500, Math.min(20000, Number(args?.max_chars) || 6000));\n\n  const fetchWikiArticle = async (wikiLang) => {\n    const apiBase = `https://${wikiLang}.wikipedia.org/w/api.php`;\n\n    // 1. Passenden Artikel über die Wikipedia-Suche finden\n    const searchUrl = `${apiBase}?action=query&list=search&srsearch=${encodeURIComponent(topic)}&srlimit=5&utf8=1&format=json&origin=*`;\n    const searchRes = await fetchWithTimeout(searchUrl);\n    if (!searchRes.ok) throw new Error(`Wikipedia-Suche (${wikiLang}) HTTP ${searchRes.status}`);\n    const searchData = await searchRes.json();\n    const hits = searchData?.query?.search || [];\n    if (hits.length === 0) return null;\n\n    const bestTitle = hits[0].title;\n\n    // 2. Vollständigen Klartext-Auszug (oder nur Einleitung) des besten Treffers abrufen\n    const extractParams = new URLSearchParams({\n      action: 'query',\n      prop: 'extracts|info',\n      inprop: 'url',\n      titles: bestTitle,\n      explaintext: '1',\n      redirects: '1',\n      format: 'json',\n      origin: '*',\n    });\n    if (introOnly) {\n      extractParams.set('exintro', '1');\n    }\n\n    const articleRes = await fetchWithTimeout(`${apiBase}?${extractParams.toString()}`);\n    if (!articleRes.ok) throw new Error(`Wikipedia-Artikel (${wikiLang}) HTTP ${articleRes.status}`);\n    const articleData = await articleRes.json();\n    const pages = articleData?.query?.pages || {};\n    const page = Object.values(pages)[0];\n    if (!page || page.missing !== undefined) return null;\n\n    const rawText = String(page.extract || '').trim();\n    const truncated = rawText.length > maxChars;\n    const content = truncated\n      ? rawText.slice(0, maxChars).trim() + `\\n\\n[… gekürzt nach ${maxChars} von ${rawText.length} Zeichen]`\n      : rawText;\n\n    return {\n      language: wikiLang,\n      title: page.title || bestTitle,\n      url: page.fullurl || `https://${wikiLang}.wikipedia.org/wiki/${encodeURIComponent((page.title || bestTitle).replace(/ /g, '_'))}`,\n      length: rawText.length,\n      truncated,\n      content,\n      related_titles: hits.slice(1).map((h) => h.title),\n    };\n  };\n\n  const errors = [];\n  let result = null;\n  try {\n    result = await fetchWikiArticle(lang);\n  } catch (err) {\n    errors.push(`${lang}: ${err?.message || String(err)}`);\n  }\n\n  // Automatischer Fallback auf Englisch, falls nichts gefunden oder Sprach-API fehlgeschlagen ist\n  if (!result && lang !== 'en') {\n    try {\n      result = await fetchWikiArticle('en');\n    } catch (err) {\n      errors.push(`en: ${err?.message || String(err)}`);\n    }\n  }\n\n  if (!result) {\n    return {\n      error: `Kein Wikipedia-Artikel zu \"${topic}\" gefunden.` + (errors.length ? ` (${errors.join(' | ')})` : ''),\n    };\n  }\n\n  return result;\n} catch (err) {\n  return { error: err?.message || String(err) };\n}"
 }
