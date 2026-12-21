@@ -6,6 +6,7 @@ using System.Net.Http.Headers;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace OllamaWebClient;
 
@@ -79,6 +80,7 @@ internal sealed class LocalServer : IDisposable
 
     private readonly CancellationTokenSource _cts = new();
     private readonly HttpClient _httpClient;
+    private readonly ConcurrentDictionary<string, HttpClient> _authHttpClients = new(StringComparer.Ordinal);
     private readonly Dictionary<string, byte[]>? _embeddedFiles;
     private readonly string? _diskDistDir;
     private HttpListener? _listener;
@@ -308,20 +310,29 @@ internal sealed class LocalServer : IDisposable
             }
         }
 
-        var proxyAuth = req.Headers["X-Proxy-Authorization"];
-        if (!string.IsNullOrWhiteSpace(proxyAuth))
+        var proxyAuth = req.Headers["X-Proxy-Authorization"]?.Trim();
+        var client = GetHttpClientForProxyAuth(proxyAuth);
+        if (!string.IsNullOrWhiteSpace(proxyAuth) && ReferenceEquals(client, _httpClient))
         {
-            upstreamReq.Headers.TryAddWithoutValidation("Proxy-Authorization", proxyAuth.Trim());
+            // Fallback für Nicht-Basic-Auth-Header
+            upstreamReq.Headers.TryAddWithoutValidation("Proxy-Authorization", proxyAuth);
         }
 
         HttpResponseMessage upstreamRes;
         try
         {
-            upstreamRes = await _httpClient.SendAsync(upstreamReq, HttpCompletionOption.ResponseHeadersRead, ct);
+            upstreamRes = await client.SendAsync(upstreamReq, HttpCompletionOption.ResponseHeadersRead, ct);
         }
         catch (HttpRequestException ex)
         {
-            var msg = $"Ollama-Zielserver nicht erreichbar: {ex.InnerException?.Message ?? ex.Message}";
+            if (addProxyHeader && IsProxyAuthRequiredException(ex))
+            {
+                await SendProxyAuthRequiredAsync(res, targetUri, ct);
+                return;
+            }
+
+            var rawMsg = ex.InnerException?.Message ?? ex.Message;
+            var msg = $"Ollama-Zielserver nicht erreichbar: {SanitizeErrorMessage(rawMsg)}";
             if (addProxyHeader)
             {
                 await SendProxyErrorAsync(res, 502, msg, ct);
@@ -337,8 +348,7 @@ internal sealed class LocalServer : IDisposable
         {
             if ((int)upstreamRes.StatusCode == 407 && addProxyHeader)
             {
-                res.Headers["x-ollama-proxy-auth-required"] = "1";
-                await SendProxyErrorAsync(res, 502, "Proxy-Authentifizierung erforderlich (HTTP 407).", ct);
+                await SendProxyAuthRequiredAsync(res, targetUri, ct);
                 return;
             }
 
@@ -742,6 +752,164 @@ internal sealed class LocalServer : IDisposable
         return JsonDocument.Parse(string.IsNullOrWhiteSpace(raw) ? "{}" : raw);
     }
 
+    private HttpClient GetHttpClientForProxyAuth(string? proxyAuth)
+    {
+        if (string.IsNullOrWhiteSpace(proxyAuth)) return _httpClient;
+        if (!TryParseBasicAuth(proxyAuth, out var user, out var pass)) return _httpClient;
+
+        return _authHttpClients.GetOrAdd(proxyAuth, _ =>
+        {
+            var credentials = new NetworkCredential(user, pass);
+            var handler = new SocketsHttpHandler
+            {
+                UseProxy = true,
+                Proxy = new CredentialOverrideWebProxy(HttpClient.DefaultProxy, credentials),
+                DefaultProxyCredentials = credentials,
+                AutomaticDecompression = DecompressionMethods.None,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            };
+            return new HttpClient(handler)
+            {
+                Timeout = Timeout.InfiniteTimeSpan,
+            };
+        });
+    }
+
+    private static bool TryParseBasicAuth(string headerValue, out string user, out string pass)
+    {
+        user = "";
+        pass = "";
+        const string prefix = "Basic ";
+        if (!headerValue.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return false;
+
+        try
+        {
+            var decoded = Encoding.UTF8.GetString(Convert.FromBase64String(headerValue[prefix.Length..].Trim()));
+            var sep = decoded.IndexOf(':');
+            if (sep < 0) return false;
+            user = decoded[..sep];
+            pass = decoded[(sep + 1)..];
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsProxyAuthRequiredException(HttpRequestException ex)
+    {
+        if (ex.StatusCode == HttpStatusCode.ProxyAuthenticationRequired) return true;
+        if (ex.InnerException is HttpRequestException inner &&
+            inner.StatusCode == HttpStatusCode.ProxyAuthenticationRequired)
+        {
+            return true;
+        }
+
+        var msg = ex.InnerException?.Message ?? ex.Message;
+        return msg.Contains("status code '407'", StringComparison.OrdinalIgnoreCase)
+            || msg.Contains(" 407", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static (string Host, string User) GetProxyInfoForTarget(Uri targetUri)
+    {
+        try
+        {
+            Uri? proxyUri = null;
+            if (!HttpClient.DefaultProxy.IsBypassed(targetUri))
+            {
+                proxyUri = HttpClient.DefaultProxy.GetProxy(targetUri);
+            }
+
+            if (proxyUri is null || proxyUri == targetUri)
+            {
+                var rawEnv = targetUri.Scheme == Uri.UriSchemeHttps
+                    ? (Environment.GetEnvironmentVariable("HTTPS_PROXY")
+                       ?? Environment.GetEnvironmentVariable("https_proxy")
+                       ?? Environment.GetEnvironmentVariable("HTTP_PROXY")
+                       ?? Environment.GetEnvironmentVariable("http_proxy"))
+                    : (Environment.GetEnvironmentVariable("HTTP_PROXY")
+                       ?? Environment.GetEnvironmentVariable("http_proxy"));
+                if (!string.IsNullOrWhiteSpace(rawEnv) && Uri.TryCreate(rawEnv.Trim(), UriKind.Absolute, out var envUri))
+                {
+                    proxyUri = envUri;
+                }
+            }
+
+            if (proxyUri is null || proxyUri == targetUri) return ("", "");
+
+            var host = proxyUri.IsDefaultPort ? proxyUri.Host : $"{proxyUri.Host}:{proxyUri.Port}";
+            var user = "";
+            if (!string.IsNullOrEmpty(proxyUri.UserInfo))
+            {
+                var colonIdx = proxyUri.UserInfo.IndexOf(':');
+                var rawUser = colonIdx >= 0 ? proxyUri.UserInfo[..colonIdx] : proxyUri.UserInfo;
+                user = Uri.UnescapeDataString(rawUser);
+            }
+            return (host, user);
+        }
+        catch
+        {
+            return ("", "");
+        }
+    }
+
+    private static Task SendProxyAuthRequiredAsync(HttpListenerResponse res, Uri targetUri, CancellationToken ct)
+    {
+        var (proxyHost, proxyUser) = GetProxyInfoForTarget(targetUri);
+        res.Headers["x-ollama-proxy-auth-required"] = "1";
+        if (!string.IsNullOrEmpty(proxyHost))
+        {
+            res.Headers["x-ollama-proxy-host"] = proxyHost;
+        }
+        if (!string.IsNullOrEmpty(proxyUser))
+        {
+            res.Headers["x-ollama-proxy-user"] = proxyUser;
+        }
+        return SendProxyErrorAsync(res, 502, "Proxy-Authentifizierung erforderlich (HTTP 407).", ct);
+    }
+
+    private static string SanitizeErrorMessage(string message)
+    {
+        return Regex.Replace(
+            message,
+            @"(https?://)([^/\s@]+)@",
+            "$1***@",
+            RegexOptions.IgnoreCase);
+    }
+
+    private sealed class CredentialOverrideWebProxy : IWebProxy
+    {
+        private readonly IWebProxy _inner;
+        public ICredentials? Credentials { get; set; }
+
+        public CredentialOverrideWebProxy(IWebProxy inner, ICredentials credentials)
+        {
+            _inner = inner;
+            Credentials = credentials;
+        }
+
+        public Uri? GetProxy(Uri destination)
+        {
+            var proxy = _inner.GetProxy(destination);
+            if (proxy is null || string.IsNullOrEmpty(proxy.UserInfo))
+            {
+                return proxy;
+            }
+
+            // Eingebettete (ggf. veraltete) Zugangsdaten aus der Proxy-URL entfernen,
+            // damit SocketsHttpHandler garantiert die neu eingegebenen Credentials nutzt.
+            var builder = new UriBuilder(proxy)
+            {
+                UserName = string.Empty,
+                Password = string.Empty,
+            };
+            return builder.Uri;
+        }
+
+        public bool IsBypassed(Uri host) => _inner.IsBypassed(host);
+    }
+
     private static Task SendProxyErrorAsync(HttpListenerResponse res, int statusCode, string message, CancellationToken ct)
     {
         res.Headers["x-ollama-proxy"] = "1";
@@ -769,6 +937,11 @@ internal sealed class LocalServer : IDisposable
         try { _listener?.Stop(); } catch { }
         try { _listener?.Close(); } catch { }
         _httpClient.Dispose();
+        foreach (var client in _authHttpClients.Values)
+        {
+            try { client.Dispose(); } catch { }
+        }
+        _authHttpClients.Clear();
         _cts.Dispose();
     }
 }
