@@ -53,6 +53,14 @@ const translations = {
     'model.context': 'Kontext: {value}',
     'thinking.off': 'aus (false)',
     'thinking.on': 'an (true)',
+    'sidebar.speechToggleTitle': 'Speech-Ausgabe aktivieren (/v1/audio/speech)',
+    'sidebar.speechVoiceTitle': 'Sprecher auswählen',
+    'speech.emptyInput': 'Bitte gib einen Text im Eingabe-Prompt für die Speech-Ausgabe ein.',
+    'speech.downloadTitle': 'Audio als WAV herunterladen',
+    'speech.downloadAria': 'Audio als WAV herunterladen',
+    'speech.audioUnavailable': 'Audio-Daten sind nicht mehr im lokalen Speicher vorhanden.',
+    'speech.generating': 'generiert Sprache…',
+    'speech.exportLabel': 'Audio ({voice})',
 
     // Chat-Kopfzeile
     'header.newChat': '+ Neuer Chat',
@@ -71,6 +79,7 @@ const translations = {
     // Willkommen & Nachrichten
     'welcome.title': 'Willkommen beim Ollama Web Client',
     'welcome.subtitle': 'Verbinde dich mit deinem Ollama-Server und wähle ein Modell aus, um zu chatten.',
+    'welcome.githubLink': 'Projekt auf GitHub ansehen',
     'support.title': '☕ Unterstützung',
     'support.text1': 'Gefällt dir Ollama Web Client? Die App ist komplett kostenlos und Open Source.',
     'support.text2': 'Wenn du meine Arbeit an diesem Projekt unterstützen möchtest, freue ich mich sehr über eine kleine Spende via PayPal.',
@@ -500,6 +509,14 @@ const translations = {
     'model.context': 'Context: {value}',
     'thinking.off': 'off (false)',
     'thinking.on': 'on (true)',
+    'sidebar.speechToggleTitle': 'Enable speech output (/v1/audio/speech)',
+    'sidebar.speechVoiceTitle': 'Select voice',
+    'speech.emptyInput': 'Please enter text in the prompt input for speech output.',
+    'speech.downloadTitle': 'Download audio as WAV',
+    'speech.downloadAria': 'Download audio as WAV',
+    'speech.audioUnavailable': 'Audio data is no longer available in local storage.',
+    'speech.generating': 'generating speech…',
+    'speech.exportLabel': 'Audio ({voice})',
 
     // Chat header
     'header.newChat': '+ New Chat',
@@ -518,6 +535,7 @@ const translations = {
     // Welcome & messages
     'welcome.title': 'Welcome to Ollama Web Client',
     'welcome.subtitle': 'Connect to your Ollama server and select a model to start chatting.',
+    'welcome.githubLink': 'View project on GitHub',
     'support.title': '☕ Support',
     'support.text1': 'Enjoying Ollama Web Client? The app is completely free and open source.',
     'support.text2': 'If you would like to support my work on this project, I would really appreciate a small donation via PayPal.',

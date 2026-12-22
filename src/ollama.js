@@ -13,6 +13,65 @@ function isLoopbackHost(hostname) {
   return host === 'localhost' || host === '::1' || host === '127.0.0.1' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
 }
 
+/**
+ * Korrigiert Streaming-WAV-Header (RIFF-/data-Größe 0 oder 0xFFFFFFFF),
+ * damit Browser-Player Dauer/Seeking korrekt darstellen und Downloads valide sind.
+ */
+function fixWavHeaderIfNeeded(arrayBuffer) {
+  if (!arrayBuffer || arrayBuffer.byteLength < 44) return arrayBuffer;
+  const view = new DataView(arrayBuffer);
+  const riff =
+    view.getUint8(0) === 0x52 && // R
+    view.getUint8(1) === 0x49 && // I
+    view.getUint8(2) === 0x46 && // F
+    view.getUint8(3) === 0x46;   // F
+  const wave =
+    view.getUint8(8) === 0x57 && // W
+    view.getUint8(9) === 0x41 && // A
+    view.getUint8(10) === 0x56 && // V
+    view.getUint8(11) === 0x45;   // E
+  if (!riff || !wave) return arrayBuffer;
+
+  const isStreamingPlaceholder = (size, maxValid) =>
+    size === 0 || size === 0xffffffff || size === 0x7fffffff || size > maxValid;
+
+  const expectedRiffSize = arrayBuffer.byteLength - 8;
+  const currentRiffSize = view.getUint32(4, true);
+  let patched = null;
+  const ensurePatchedView = () => {
+    if (!patched) {
+      patched = arrayBuffer.slice(0);
+    }
+    return new DataView(patched);
+  };
+
+  if (isStreamingPlaceholder(currentRiffSize, expectedRiffSize)) {
+    ensurePatchedView().setUint32(4, expectedRiffSize, true);
+  }
+
+  let offset = 12;
+  while (offset + 8 <= arrayBuffer.byteLength) {
+    const isData =
+      view.getUint8(offset) === 0x64 &&     // d
+      view.getUint8(offset + 1) === 0x61 && // a
+      view.getUint8(offset + 2) === 0x74 && // t
+      view.getUint8(offset + 3) === 0x61;   // a
+    const chunkSize = view.getUint32(offset + 4, true);
+    if (isData) {
+      const remaining = arrayBuffer.byteLength - (offset + 8);
+      if (isStreamingPlaceholder(chunkSize, remaining)) {
+        ensurePatchedView().setUint32(offset + 4, remaining, true);
+      }
+      break;
+    }
+    if (chunkSize === 0 && offset + 8 >= arrayBuffer.byteLength) break;
+    // Subchunks sind auf gerade Byte-Grenzen ausgerichtet
+    offset += 8 + chunkSize + (chunkSize % 2);
+  }
+
+  return patched || arrayBuffer;
+}
+
 export class OllamaClient {
   constructor(baseUrl, options = '') {
     this.baseUrl = baseUrl.replace(/\/+$/, '');
@@ -362,5 +421,65 @@ export class OllamaClient {
     }
 
     return result;
+  }
+
+  /**
+   * Generiert Sprache (Text-to-Speech) über den OpenAI-kompatiblen Endpunkt /v1/audio/speech.
+   * @param {object} opts
+   * @param {string} opts.model
+   * @param {string} opts.input
+   * @param {string} [opts.voice]
+   * @param {string} [opts.responseFormat='wav']
+   * @param {AbortSignal} [opts.signal]
+   * @returns {Promise<{blob: Blob, mimeType: string, sizeBytes: number}>}
+   */
+  async generateSpeech({ model, input, voice, responseFormat = 'wav', signal }) {
+    const url = `${this.baseUrl}/v1/audio/speech`;
+    const requestBody = {
+      model,
+      input,
+      response_format: responseFormat,
+    };
+    if (typeof voice === 'string' && voice.trim()) {
+      requestBody.voice = voice.trim();
+    }
+    debugHooks.onRequest?.('POST', url, requestBody);
+
+    const res = await this.request('/v1/audio/speech', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+      signal,
+    });
+
+    if (!res.ok) {
+      const err = new Error(await this.readErrorMessage(res));
+      debugHooks.onError?.('POST', url, err);
+      throw err;
+    }
+
+    const rawBuffer = await res.arrayBuffer();
+    const rawContentType = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const isWav = rawContentType === 'audio/wav'
+      || rawContentType === 'audio/x-wav'
+      || rawContentType === 'audio/wave'
+      || ((!rawContentType || rawContentType === 'application/octet-stream') && responseFormat === 'wav');
+    const mimeType = isWav ? 'audio/wav' : (rawContentType || 'audio/wav');
+    const buffer = isWav ? fixWavHeaderIfNeeded(rawBuffer) : rawBuffer;
+    const blob = new Blob([buffer], { type: mimeType });
+
+    debugHooks.onResponse?.('POST', url, res.status, {
+      contentType: mimeType,
+      bytes: blob.size,
+      model,
+      voice: requestBody.voice || 'default',
+      response_format: responseFormat,
+    });
+
+    return {
+      blob,
+      mimeType,
+      sizeBytes: blob.size,
+    };
   }
 }

@@ -260,9 +260,10 @@ internal sealed class LocalServer : IDisposable
         }
 
         var normalizedSubPath = strippedPath.StartsWith('/') ? strippedPath : "/" + strippedPath;
-        if (!normalizedSubPath.StartsWith("/api/", StringComparison.Ordinal))
+        if (!normalizedSubPath.StartsWith("/api/", StringComparison.Ordinal) &&
+            !normalizedSubPath.StartsWith("/v1/", StringComparison.Ordinal))
         {
-            await SendProxyErrorAsync(res, 403, "Nur Ollama-API-Pfade (/api/...) sind über den Proxy erlaubt.", ct);
+            await SendProxyErrorAsync(res, 403, "Nur Ollama-API-Pfade (/api/... oder /v1/...) sind über den Proxy erlaubt.", ct);
             return;
         }
 

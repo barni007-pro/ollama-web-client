@@ -50,7 +50,8 @@ function buildExportDom(messages, modelName) {
     }
 
     // Assistenten-Nachrichten ohne eigentlichen Antworttext (z. B. nur Thinking oder Tool-Calls) überspringen
-    if (msg.role === 'assistant' && (!msg.content || !msg.content.trim())) {
+    const hasAudio = Boolean(msg.audio && typeof msg.audio === 'object');
+    if (msg.role === 'assistant' && (!msg.content || !msg.content.trim()) && !hasAudio) {
       continue;
     }
 
@@ -63,10 +64,18 @@ function buildExportDom(messages, modelName) {
     article.appendChild(roleHeading);
 
     if (msg.role === 'assistant') {
-      const body = document.createElement('div');
-      body.className = 'markdown-body pdf-markdown';
-      body.innerHTML = renderMarkdown(msg.content || '');
-      article.appendChild(body);
+      if (hasAudio) {
+        const audioNote = document.createElement('div');
+        audioNote.className = 'pdf-user-text';
+        audioNote.textContent = `🔊 ${t('speech.exportLabel', { voice: msg.audio.voice || 'default' })}`;
+        article.appendChild(audioNote);
+      }
+      if (msg.content && msg.content.trim()) {
+        const body = document.createElement('div');
+        body.className = 'markdown-body pdf-markdown';
+        body.innerHTML = renderMarkdown(msg.content || '');
+        article.appendChild(body);
+      }
     } else {
       if (Array.isArray(msg.images) && msg.images.length > 0) {
         const gallery = document.createElement('div');

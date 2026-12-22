@@ -165,8 +165,8 @@ export async function handleOllamaProxyRequest(req, res, strippedPath = '/') {
   }
 
   const normalizedSubPath = strippedPath.startsWith('/') ? strippedPath : `/${strippedPath}`;
-  if (!normalizedSubPath.startsWith('/api/')) {
-    sendJsonError(res, 403, 'Nur Ollama-API-Pfade (/api/...) sind über den Proxy erlaubt.');
+  if (!normalizedSubPath.startsWith('/api/') && !normalizedSubPath.startsWith('/v1/')) {
+    sendJsonError(res, 403, 'Nur Ollama-API-Pfade (/api/... oder /v1/...) sind über den Proxy erlaubt.');
     return;
   }
 

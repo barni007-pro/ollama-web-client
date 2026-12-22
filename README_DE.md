@@ -2,7 +2,7 @@
 
 > 🇬🇧 [English Version (README.md)](README.md)
 
-Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Client für lokale und entfernte [Ollama](https://ollama.com/)-Server. Entwickelt mit Vanilla JavaScript und Vite, bietet er Echtzeit-Streaming, Unterstützung für Thinking-/Reasoning-Modelle, multimodale Datei- & Screenshot-Anhänge, LaTeX-Mathe- und Markdown-Rendering mit Syntax-Highlighting sowie eine integrierte clientseitige **Tool-Calling**-Engine für JavaScript (Web Worker) und lokale Python-Skripte.
+Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Client für lokale und entfernte [Ollama](https://ollama.com/)-Server. Entwickelt mit Vanilla JavaScript und Vite, bietet er Echtzeit-Streaming, Unterstützung für Thinking-/Reasoning-Modelle, lokale Text-to-Speech-(Speech-)Sprachausgabe, multimodale Datei- & Screenshot-Anhänge, LaTeX-Mathe- und Markdown-Rendering mit Syntax-Highlighting sowie eine integrierte clientseitige **Tool-Calling**-Engine für JavaScript (Web Worker) und lokale Python-Skripte.
 
 ![Ollama Web Client Screenshot](screenshots/01.png)
 
@@ -17,12 +17,13 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
   - **JSON-Import & -Export**: Exportiere einzelne Server-Profile oder die komplette Serverliste als JSON und importiere/merge sie geräteübergreifend.
   - **Automatische Migration**: Bestehende `ollama_url`- / `ollama_api_key`-Werte im `localStorage` werden automatisch in ein initiales Server-Profil überführt.
 - **Integrierte CORS- & Firmenproxy-Unterstützung**: Beim Betrieb über den lokalen Node.js-Server, den Vite-Dev-Server oder den Docker-Container werden Anfragen an externe und LAN-Ollama-Server automatisch über `/ollama-proxy` geleitet, um CORS- und Mixed-Content-Fehler im Browser zu vermeiden – inkl. Unterstützung für `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` und einen interaktiven **HTTP-407-Proxy-Authentifizierungs**-Dialog (Zugangsdaten werden nur im Sitzungsspeicher gehalten).
-- **Modell-Inspektor**: Zeigt detaillierte Modell-Metadaten (Familie, Parameterzahl, Quantisierung, Kontextlänge) sowie Fähigkeits-Badges (z. B. `vision`, `tools`, `thinking`).
+- **Modell-Inspektor**: Zeigt detaillierte Modell-Metadaten (Familie, Parameterzahl, Quantisierung, Kontextlänge) sowie Fähigkeits-Badges (z. B. `vision`, `tools`, `thinking`, `speech`).
 - **Laufende Prozesse (`/api/ps`)**: Live-Ansicht mit 5-Sekunden-Polling zur Überwachung aktuell im Speicher geladener Modelle inkl. Größe, VRAM/CPU-Aufteilung, Kontextfenster und Ablauf-Countdown.
 
 ### 💬 Komfortables Chat-Erlebnis
 - **Echtzeit-Streaming**: Token-für-Token-Ausgabe mit sofortiger Stopp-/Abbruch-Funktion und Performance-Statistiken pro Nachricht (Tokens/s, Input-Tokens, Output-Tokens).
 - **Thinking- / Reasoning-Modelle**: Erkennt automatisch Thinking-fähige Modelle, erlaubt das Ein-/Ausschalten bzw. Auswählen der Denkstufe direkt in der Seitenleiste und stellt Gedankengänge in einklappbaren **Thinking**-Blöcken dar.
+- **Speech-Ausgabe (Text-to-Speech über `/v1/audio/speech`)**: Erkennt automatisch Speech-fähige Modelle (z. B. `lfm3-audio` oder `phonon`) anhand von `/api/show` (`capabilities` & `voices`), blendet in der Seitenleiste die Checkbox **SPEECH** samt Sprecher-Auswahl ein (pro Modell gespeichert), sendet den Eingabe-Prompt als `"input"` an `/v1/audio/speech` und zeigt die generierte Audiodatei direkt im Chat mit HTML5-Player, Sprecher-Badge, automatischer Streaming-WAV-Header-Korrektur und Ein-Klick-`.wav`-Download an.
 - **Markdown-, Code- & Formel-Rendering**:
   - GitHub Flavored Markdown (`marked`) mit XSS-Schutz (`DOMPurify`).
   - Syntax-Highlighting (`highlight.js`) mit Ein-Klick-Buttons zum **Kopieren** und **Als Datei speichern** an jedem Codeblock.
@@ -316,7 +317,7 @@ docker compose up -d --build
 │   └── icons/                   # App-Icons (SVG, PNG, ICO)
 ├── src/
 │   ├── main.js                  # App-Zustand, Chat-Schleife, Tool-Calling & UI-Logik
-│   ├── ollama.js                # Ollama-REST-API-Client mit Streaming-Unterstützung
+│   ├── ollama.js                # Ollama-REST-API-Client mit Streaming- & /v1/audio/speech-Unterstützung
 │   ├── markdown.js              # Marked + DOMPurify + highlight.js + KaTeX-Renderer
 │   ├── files.js                 # Bild-, Text- & PDF-Anhangsverarbeitung (pdfjs-dist)
 │   ├── crop.js                  # Interaktiver Screenshot-Zuschneide-Dialog

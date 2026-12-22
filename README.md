@@ -2,7 +2,7 @@
 
 > 🇩🇪 [Deutsche Version (README_DE.md)](README_DE.md)
 
-A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for local and remote [Ollama](https://ollama.com/) servers. Built with vanilla JavaScript and Vite, it features real-time streaming, thinking/reasoning model support, multimodal file & screenshot attachments, LaTeX math and syntax-highlighted Markdown rendering, and a built-in client-side **Tool Calling** engine supporting both sandboxed JavaScript (Web Workers) and local Python scripts.
+A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for local and remote [Ollama](https://ollama.com/) servers. Built with vanilla JavaScript and Vite, it features real-time streaming, thinking/reasoning model support, local Text-to-Speech (Speech) audio generation, multimodal file & screenshot attachments, LaTeX math and syntax-highlighted Markdown rendering, and a built-in client-side **Tool Calling** engine supporting both sandboxed JavaScript (Web Workers) and local Python scripts.
 
 ![Ollama Web Client Screenshot](screenshots/01.png)
 
@@ -17,12 +17,13 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
   - **JSON Import & Export**: Export single server profiles or your entire server list as JSON and import/merge them across devices.
   - **Automatic Migration**: Existing `ollama_url` / `ollama_api_key` settings in `localStorage` are automatically migrated into an initial server profile.
 - **Built-in CORS & Corporate Proxy Support**: When running via the local Node.js server, Vite dev server, or Docker container, requests to external and LAN Ollama servers are automatically routed through `/ollama-proxy` to avoid browser CORS and mixed-content errors, with full support for `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, and an interactive **HTTP 407 Proxy Authentication** dialog (credentials are stored in session memory only).
-- **Model Inspector**: Displays detailed model metadata (family, parameter count, quantization, context length) and capability badges (e.g., vision, tools, thinking).
+- **Model Inspector**: Displays detailed model metadata (family, parameter count, quantization, context length) and capability badges (e.g., `vision`, `tools`, `thinking`, `speech`).
 - **Running Processes Monitor (`/api/ps`)**: Live modal polling every 5 seconds to monitor models currently loaded in memory, including size, VRAM/CPU processor split, context window, and expiration countdown.
 
 ### 💬 Rich Chat Experience
 - **Real-Time Streaming**: Token-by-token streaming with instant stop/abort control and per-message performance stats (tokens/sec, input tokens, output tokens).
 - **Thinking / Reasoning Models**: Automatically detects thinking-capable models, lets you toggle or select reasoning levels, and displays model thought processes in collapsible **Thinking** blocks.
+- **Speech Output (Text-to-Speech via `/v1/audio/speech`)**: Automatically detects speech-capable models (such as `lfm3-audio` or `phonon`) from `/api/show` (`capabilities` & `voices`), reveals a **SPEECH** checkbox with an inline voice selector in the sidebar (remembered per model), sends the prompt text as `"input"` to `/v1/audio/speech`, and renders the generated audio directly in chat with an HTML5 player, voice badge, automatic streaming WAV header fix, and one-click `.wav` download.
 - **Markdown, Code & Math Rendering**:
   - GitHub Flavored Markdown (`marked`) with XSS sanitization (`DOMPurify`).
   - Syntax highlighting (`highlight.js`) with one-click **Copy** and **Download as File** buttons on every code block.
@@ -316,7 +317,7 @@ docker compose up -d --build
 │   └── icons/                   # App icons (SVG, PNG, ICO)
 ├── src/
 │   ├── main.js                  # Core app state, chat loop, tool calling & UI logic
-│   ├── ollama.js                # Ollama REST API client with streaming support
+│   ├── ollama.js                # Ollama REST API client with streaming & /v1/audio/speech support
 │   ├── markdown.js              # Marked + DOMPurify + highlight.js + KaTeX renderer
 │   ├── files.js                 # Image, text & PDF attachment processing (pdfjs-dist)
 │   ├── crop.js                  # Interactive screenshot crop dialog

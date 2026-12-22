@@ -59,18 +59,31 @@ function loadChatHistory() {
   }
 }
 
+function stripLargeMedia(msg, { stripAttachments = false } = {}) {
+  const { images, audio, ...rest } = msg;
+  if (audio && typeof audio === 'object') {
+    const { dataUrl, ...audioMeta } = audio;
+    rest.audio = audioMeta;
+  }
+  if (stripAttachments) {
+    delete rest.attachments;
+    delete rest.displayText;
+  }
+  return rest;
+}
+
 function saveChatHistory() {
   try {
     localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(state.messages));
   } catch {
-    // Fallback bei vollem Speicher (z. B. große Base64-Bilder): Verlauf ohne Bilder sichern
+    // Fallback bei vollem Speicher (z. B. große Base64-Bilder oder Audio): Verlauf ohne Medien-Daten sichern
     try {
-      const textOnly = state.messages.map(({ images, ...rest }) => rest);
+      const textOnly = state.messages.map((m) => stripLargeMedia(m));
       localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(textOnly));
     } catch {
       // Zweiter Fallback: auch doppelte Anhang-Metadaten weglassen (Inhalt bleibt in msg.content)
       try {
-        const compact = state.messages.map(({ images, attachments, displayText, ...rest }) => rest);
+        const compact = state.messages.map((m) => stripLargeMedia(m, { stripAttachments: true }));
         localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(compact));
       } catch {
         // Speicherlimit weiterhin erreicht -> still ignorieren
@@ -104,6 +117,9 @@ const els = {
   thinkingRow: $('thinking-row'),
   enableThinking: $('enable-thinking'),
   thinkingSelect: $('setting-thinking'),
+  speechRow: $('speech-row'),
+  enableSpeech: $('enable-speech'),
+  speechVoiceSelect: $('setting-speech-voice'),
   refreshModelsBtn: $('refresh-models-btn'),
   newChatBtn: $('new-chat-btn'),
   language: $('setting-language'),
@@ -433,6 +449,140 @@ function createAttachmentDetailsEl(att) {
   return details;
 }
 
+const DOWNLOAD_ICON_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
+const audioObjectUrlCache = new WeakMap();
+const activeAudioObjectUrls = new Set();
+
+function formatAudioSize(bytes) {
+  if (!bytes || typeof bytes !== 'number') return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 ** 2).toFixed(2)} MB`;
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(reader.error || new Error('Audio konnte nicht kodiert werden.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function dataUrlToBlob(dataUrl, fallbackMime = 'audio/wav') {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) return null;
+  const commaIndex = dataUrl.indexOf(',');
+  if (commaIndex === -1) return null;
+  const header = dataUrl.slice(5, commaIndex);
+  const mimeMatch = header.match(/^([^;]+)/);
+  const mime = mimeMatch ? mimeMatch[1] : fallbackMime;
+  const base64 = dataUrl.slice(commaIndex + 1);
+  try {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mime });
+  } catch {
+    return null;
+  }
+}
+
+function getAudioPlaybackUrl(audio, existingBlob = null) {
+  if (!audio || typeof audio !== 'object') return '';
+  if (audioObjectUrlCache.has(audio)) {
+    return audioObjectUrlCache.get(audio);
+  }
+  const blob = existingBlob || dataUrlToBlob(audio.dataUrl, audio.mimeType || 'audio/wav');
+  if (!blob) return '';
+  const url = URL.createObjectURL(blob);
+  audioObjectUrlCache.set(audio, url);
+  activeAudioObjectUrls.add(url);
+  return url;
+}
+
+function revokeAllAudioUrls() {
+  for (const url of activeAudioObjectUrls) {
+    URL.revokeObjectURL(url);
+  }
+  activeAudioObjectUrls.clear();
+}
+
+function createSpeechCardEl(audio, { autoplay = false } = {}) {
+  const card = document.createElement('div');
+  card.className = 'speech-card';
+
+  const header = document.createElement('div');
+  header.className = 'speech-card-header';
+
+  const info = document.createElement('div');
+  info.className = 'speech-card-info';
+
+  const icon = document.createElement('span');
+  icon.className = 'speech-card-icon';
+  icon.setAttribute('aria-hidden', 'true');
+  icon.textContent = '🗣️';
+  info.appendChild(icon);
+
+  const voiceBadge = document.createElement('span');
+  voiceBadge.className = 'speech-card-voice';
+  voiceBadge.textContent = audio.voice || 'default';
+  info.appendChild(voiceBadge);
+
+  const sizeLabel = formatAudioSize(audio.sizeBytes);
+  if (sizeLabel) {
+    const sizeEl = document.createElement('span');
+    sizeEl.className = 'speech-card-size';
+    sizeEl.textContent = sizeLabel;
+    info.appendChild(sizeEl);
+  }
+
+  header.appendChild(info);
+
+  const playbackUrl = getAudioPlaybackUrl(audio);
+  if (playbackUrl) {
+    const downloadBtn = document.createElement('button');
+    downloadBtn.type = 'button';
+    downloadBtn.className = 'code-btn speech-download-btn';
+    downloadBtn.title = t('speech.downloadTitle');
+    downloadBtn.setAttribute('aria-label', t('speech.downloadAria'));
+    downloadBtn.innerHTML = DOWNLOAD_ICON_SVG;
+    downloadBtn.addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.href = playbackUrl;
+      a.download = audio.filename || `speech-${Date.now()}.wav`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    });
+    header.appendChild(downloadBtn);
+  }
+
+  card.appendChild(header);
+
+  if (playbackUrl) {
+    const player = document.createElement('audio');
+    player.className = 'speech-audio-player';
+    player.controls = true;
+    player.preload = 'metadata';
+    player.src = playbackUrl;
+    card.appendChild(player);
+    if (autoplay) {
+      player.play().catch(() => {
+        // Browser-Autoplay-Richtlinie ggf. blockiert -> Nutzer kann manuell abspielen
+      });
+    }
+  } else {
+    const fallback = document.createElement('div');
+    fallback.className = 'speech-audio-unavailable';
+    fallback.textContent = t('speech.audioUnavailable');
+    card.appendChild(fallback);
+  }
+
+  return card;
+}
+
 function createMessageEl(msg) {
   if (msg.role === 'tool') {
     return createToolCallEl(msg);
@@ -442,6 +592,7 @@ function createMessageEl(msg) {
     msg.role === 'assistant'
     && !msg.content
     && !msg.thinking
+    && !msg.audio
     && Array.isArray(msg.tool_calls)
     && msg.tool_calls.length > 0
   ) {
@@ -456,11 +607,16 @@ function createMessageEl(msg) {
       ensureThinkingBox(div);
       div.querySelector('.thinking-box').textContent = msg.thinking;
     }
-    // Assistenten-Antworten als Markdown rendern (XSS-geschützt)
-    const content = document.createElement('div');
-    content.className = 'markdown-body';
-    content.innerHTML = renderMarkdown(msg.content);
-    div.appendChild(content);
+    if (msg.audio && typeof msg.audio === 'object') {
+      div.appendChild(createSpeechCardEl(msg.audio));
+    }
+    if (msg.content || !msg.audio) {
+      // Assistenten-Antworten als Markdown rendern (XSS-geschützt)
+      const content = document.createElement('div');
+      content.className = 'markdown-body';
+      content.innerHTML = renderMarkdown(msg.content);
+      div.appendChild(content);
+    }
   } else {
     if (Array.isArray(msg.images) && msg.images.length > 0) {
       const gallery = document.createElement('div');
@@ -753,6 +909,17 @@ let thinkingLevels = [];
 let thinkingDefault = null;
 let thinkingSupportsFalse = false;
 let thinkingSupportsTrue = false;
+let speechVoices = [];
+
+function resetSpeechControls() {
+  speechVoices = [];
+  if (els.speechRow) els.speechRow.hidden = true;
+  if (els.speechVoiceSelect) {
+    els.speechVoiceSelect.innerHTML = '';
+    els.speechVoiceSelect.disabled = true;
+  }
+  if (els.enableSpeech) els.enableSpeech.checked = false;
+}
 
 function updateModelInfo() {
   const model = state.models.find((m) => m.name === state.currentModel);
@@ -760,8 +927,11 @@ function updateModelInfo() {
     els.modelInfo.textContent = '';
     els.capabilitiesChips.innerHTML = '';
     els.thinkingRow.hidden = true;
+    resetSpeechControls();
     return;
   }
+
+  resetSpeechControls();
 
   // Basis-Info aus /api/tags
   const details = model.details ?? {};
@@ -784,6 +954,7 @@ async function loadModelDetails(name) {
     if (state.currentModel !== name) return;
     lastModelDetails = null;
     els.thinkingRow.hidden = true;
+    resetSpeechControls();
   }
 }
 
@@ -795,6 +966,7 @@ const CAPABILITY_ICONS = {
   tools: '🛠️',
   embedding: '🧮',
   audio: '🔊',
+  speech: '🗣️',
 };
 
 function renderCapabilityChips(capabilities) {
@@ -873,6 +1045,49 @@ function renderModelDetails(info) {
     els.enableThinking.checked = false;
     els.thinkingSelect.disabled = true;
   }
+
+  // Speech-Steuerung anzeigen, wenn "speech" in capabilities vorkommt
+  const supportsSpeech = capabilities.some((c) => String(c).toLowerCase() === 'speech');
+  const rawVoices = Array.isArray(info.voices) ? info.voices : [];
+  speechVoices = rawVoices
+    .map((v) => (typeof v === 'string' ? v.trim() : ''))
+    .filter(Boolean);
+  if (supportsSpeech) {
+    if (els.speechRow) els.speechRow.hidden = false;
+    populateSpeechVoices(capabilities);
+  } else {
+    resetSpeechControls();
+  }
+}
+
+function populateSpeechVoices(capabilities = []) {
+  const select = els.speechVoiceSelect;
+  if (!select || !els.enableSpeech) return;
+  select.innerHTML = '';
+
+  const options = speechVoices.length > 0 ? speechVoices : ['default'];
+  for (const voice of options) {
+    const option = document.createElement('option');
+    option.value = voice;
+    option.textContent = voice;
+    select.appendChild(option);
+  }
+
+  const savedVoice = localStorage.getItem(`ollama_speech_voice_${state.currentModel}`);
+  const validValues = [...select.options].map((o) => o.value);
+  if (savedVoice && validValues.includes(savedVoice)) {
+    select.value = savedVoice;
+  } else if (validValues.includes('default')) {
+    select.value = 'default';
+  } else if (select.options.length > 0) {
+    select.selectedIndex = 0;
+  }
+
+  const savedEnabled = localStorage.getItem(`ollama_speech_enabled_${state.currentModel}`);
+  const isSpeechOnlyModel = !capabilities.some((c) => String(c).toLowerCase() === 'completion');
+  const enabled = savedEnabled === null ? isSpeechOnlyModel : savedEnabled === 'true';
+  els.enableSpeech.checked = enabled;
+  select.disabled = !enabled;
 }
 
 function populateThinkingLevels() {
@@ -950,6 +1165,14 @@ function getThinkingLevel() {
   if (!value) return null;
   if (value === '__off__') return 'off';
   return value;
+}
+
+function isSpeechModeEnabled() {
+  return Boolean(els.speechRow && !els.speechRow.hidden && els.enableSpeech?.checked);
+}
+
+function getSelectedSpeechVoice() {
+  return els.speechVoiceSelect?.value?.trim() || 'default';
 }
 
 function buildSystemPromptWithToolHints(basePrompt, activeTools) {
@@ -1087,12 +1310,115 @@ function parseToolCallArgs(rawArgs) {
   return {};
 }
 
+async function sendSpeechMessage(text) {
+  if (!text) {
+    showToast(t('speech.emptyInput'), 'error');
+    return;
+  }
+
+  const voice = getSelectedSpeechVoice();
+
+  els.promptInput.value = '';
+  autoResize();
+
+  const userMsg = { role: 'user', content: text };
+  state.messages.push(userMsg);
+  saveChatHistory();
+  renderMessages();
+
+  setStreaming(true, t('speech.generating'));
+  state.abortController = new AbortController();
+
+  const startTime = performance.now();
+  const assistantMsg = { role: 'assistant', content: '' };
+  state.messages.push(assistantMsg);
+  const assistantEl = createMessageEl(assistantMsg);
+  const streamingIndicator = document.createElement('div');
+  streamingIndicator.className = 'streaming-indicator';
+  streamingIndicator.setAttribute('aria-hidden', 'true');
+  streamingIndicator.innerHTML = '<span class="streaming-dot"></span><span class="streaming-dot"></span><span class="streaming-dot"></span>';
+  assistantEl.appendChild(streamingIndicator);
+  els.messages.appendChild(assistantEl);
+  scrollToBottom();
+
+  try {
+    const { blob, mimeType, sizeBytes } = await state.client.generateSpeech({
+      model: state.currentModel,
+      input: text,
+      voice,
+      responseFormat: 'wav',
+      signal: state.abortController.signal,
+    });
+
+    const dataUrl = await blobToDataUrl(blob);
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    const safeVoice = voice.replace(/[^a-zA-Z0-9_-]+/g, '_') || 'default';
+    const filename = `speech-${safeVoice}-${stamp}.wav`;
+
+    assistantMsg.audio = {
+      dataUrl,
+      mimeType,
+      voice,
+      filename,
+      sizeBytes,
+    };
+    getAudioPlaybackUrl(assistantMsg.audio, blob);
+
+    const elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
+    const metaParts = [`${elapsed}s`, 'Speech', voice];
+    const sizeText = formatAudioSize(sizeBytes);
+    if (sizeText) metaParts.push(sizeText);
+    const meta = metaParts.join(' · ');
+    assistantMsg.meta = meta;
+
+    streamingIndicator.remove();
+    const emptyBody = assistantEl.querySelector('.markdown-body');
+    if (emptyBody && !assistantMsg.content) {
+      emptyBody.remove();
+    }
+    assistantEl.appendChild(createSpeechCardEl(assistantMsg.audio, { autoplay: true }));
+    const metaEl = document.createElement('span');
+    metaEl.className = 'meta';
+    metaEl.textContent = meta;
+    assistantEl.appendChild(metaEl);
+    saveChatHistory();
+  } catch (err) {
+    streamingIndicator.remove();
+    if (err.name === 'AbortError') {
+      assistantMsg.content = t('message.aborted');
+      const body = assistantEl.querySelector('.markdown-body');
+      if (body) body.innerHTML = renderMarkdown(assistantMsg.content);
+      saveChatHistory();
+    } else {
+      const errEl = document.createElement('div');
+      errEl.className = 'message error';
+      errEl.textContent = t('message.errorPrefix', { error: err.message });
+      els.messages.appendChild(errEl);
+      if (state.messages[state.messages.length - 1] === assistantMsg) {
+        state.messages.pop();
+      }
+      assistantEl.remove();
+    }
+  } finally {
+    setStreaming(false);
+    state.abortController = null;
+    scrollToBottom(false);
+  }
+}
+
 async function sendMessage() {
   const text = els.promptInput.value.trim();
   const attachments = state.pendingAttachments;
-  if ((!text && attachments.length === 0) || state.streaming) return;
+  if (state.streaming) return;
   if (!state.client) { showToast(t('toast.connectFirst'), 'error'); return; }
   if (!state.currentModel) { showToast(t('toast.selectModelFirst'), 'error'); return; }
+
+  if (isSpeechModeEnabled()) {
+    await sendSpeechMessage(text);
+    return;
+  }
+
+  if (!text && attachments.length === 0) return;
 
   els.promptInput.value = '';
   autoResize();
@@ -1154,7 +1480,10 @@ async function sendMessage() {
       });
       continue;
     }
-    const entry = { role: m.role, content: m.content ?? '' };
+    const entry = {
+      role: m.role,
+      content: m.content || (m.audio ? `[${t('speech.exportLabel', { voice: m.audio.voice || 'default' })}]` : ''),
+    };
     if (m.images) entry.images = m.images;
     if (Array.isArray(m.tool_calls) && m.tool_calls.length > 0) {
       entry.tool_calls = m.tool_calls;
@@ -1425,15 +1754,16 @@ function stopStreaming() {
   state.abortController?.abort();
 }
 
-function setStreaming(streaming) {
+function setStreaming(streaming, statusText = '') {
   state.streaming = streaming;
   els.sendBtn.hidden = streaming;
   els.stopBtn.hidden = !streaming;
-  els.chatState.textContent = streaming ? t('header.generating') : '';
+  els.chatState.textContent = streaming ? (statusText || t('header.generating')) : '';
 }
 
 function newChat() {
   if (state.streaming) stopStreaming();
+  revokeAllAudioUrls();
   state.messages = [];
   state.pendingAttachments = [];
   saveChatHistory();
@@ -1478,7 +1808,12 @@ function exportChatAsMarkdown() {
     if (msg.thinking) {
       lines.push('<details><summary>Thinking</summary>', '', msg.thinking, '', '</details>', '');
     }
-    lines.push(msg.content || '', '');
+    if (msg.audio && typeof msg.audio === 'object') {
+      lines.push(`🔊 *${t('speech.exportLabel', { voice: msg.audio.voice || 'default' })}*`, '');
+    }
+    if (msg.content) {
+      lines.push(msg.content, '');
+    }
     if (msg.meta) {
       lines.push(`*${msg.meta}*`, '');
     }
@@ -1562,6 +1897,18 @@ async function loadChatFromJson(file) {
             });
         }
         if (typeof m.thinking === 'string' && m.thinking) msg.thinking = m.thinking;
+        if (m.audio && typeof m.audio === 'object') {
+          const audio = {
+            voice: typeof m.audio.voice === 'string' && m.audio.voice ? m.audio.voice : 'default',
+            mimeType: typeof m.audio.mimeType === 'string' && m.audio.mimeType ? m.audio.mimeType : 'audio/wav',
+          };
+          if (typeof m.audio.filename === 'string' && m.audio.filename) audio.filename = m.audio.filename;
+          if (typeof m.audio.sizeBytes === 'number') audio.sizeBytes = m.audio.sizeBytes;
+          if (typeof m.audio.dataUrl === 'string' && m.audio.dataUrl.startsWith('data:')) {
+            audio.dataUrl = m.audio.dataUrl;
+          }
+          msg.audio = audio;
+        }
         if (typeof m.meta === 'string' && m.meta) msg.meta = m.meta;
         if (Array.isArray(m.tool_calls) && m.tool_calls.length > 0) msg.tool_calls = m.tool_calls;
         if (typeof m.tool_name === 'string' && m.tool_name) msg.tool_name = m.tool_name;
@@ -1576,6 +1923,7 @@ async function loadChatFromJson(file) {
     }
 
     if (state.streaming) stopStreaming();
+    revokeAllAudioUrls();
 
     state.messages = normalizedMessages;
     state.pendingAttachments = [];
@@ -1801,6 +2149,21 @@ els.enableThinking.addEventListener('change', () => {
 els.thinkingSelect.addEventListener('change', () => {
   if (state.currentModel) {
     localStorage.setItem(`ollama_thinking_level_${state.currentModel}`, els.thinkingSelect.value);
+  }
+});
+
+// Speech-Checkbox schaltet die Sprecher-Auswahl
+els.enableSpeech?.addEventListener('change', () => {
+  if (els.speechVoiceSelect) {
+    els.speechVoiceSelect.disabled = !els.enableSpeech.checked;
+  }
+  if (state.currentModel) {
+    localStorage.setItem(`ollama_speech_enabled_${state.currentModel}`, els.enableSpeech.checked);
+  }
+});
+els.speechVoiceSelect?.addEventListener('change', () => {
+  if (state.currentModel) {
+    localStorage.setItem(`ollama_speech_voice_${state.currentModel}`, els.speechVoiceSelect.value);
   }
 });
 
