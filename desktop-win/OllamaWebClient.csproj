@@ -8,7 +8,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>OllamaWebClient</AssemblyName>
     <RootNamespace>OllamaWebClient</RootNamespace>
-    <Version>1.8.1</Version>
+    <Version>1.8.2</Version>
     <Product>Ollama Web Client</Product>
     <Description>Native Windows Desktop App (.NET 8 + WebView2) for Ollama Web Client</Description>
     <ApplicationIcon>..\public\icons\icon.ico</ApplicationIcon>

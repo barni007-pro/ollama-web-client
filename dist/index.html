@@ -12,8 +12,8 @@
   <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="/icons/icon-192.png" />
-  <script type="module" crossorigin src="/assets/index-BDWB0FbS.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-DnEcBQ3d.css">
+  <script type="module" crossorigin src="/assets/index-DkUw3qJz.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-BR5lXhIy.css">
 </head>
 <body>
   <div class="app" id="app">
@@ -191,7 +191,7 @@
         </div>
         <div class="sidebar-app-version">
           <span class="sidebar-app-version-text">
-            <span data-i18n="settings.appVersion">App-Version</span>: <span id="app-version-value">1.8.1</span>
+            <span data-i18n="settings.appVersion">App-Version</span>: <span id="app-version-value">1.8.2</span>
           </span>
           <button
             type="button"
@@ -357,66 +357,122 @@
         </div>
 
         <div class="param-row">
-          <label class="checkbox-row">
-            <input type="checkbox" id="enable-temperature" /> temperature
-          </label>
+          <div class="param-label-group">
+            <label class="checkbox-row">
+              <input type="checkbox" id="enable-temperature" />
+              <span>temperature</span>
+            </label>
+            <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipTemperature" data-tooltip="Steuert die Kreativität bzw. Zufälligkeit der Antworten (0–2). Niedrige Werte liefern präzisere, deterministischere Ergebnisse; höhere Werte sorgen für kreativere, vielfältigere Ausgaben." aria-label="Hilfe: temperature">?</button>
+          </div>
           <input type="range" id="setting-temperature" min="0" max="2" step="0.1" value="0.7" disabled />
           <span id="temperature-value" class="range-value">0.7</span>
         </div>
 
         <div class="param-row">
-          <label class="checkbox-row">
-            <input type="checkbox" id="enable-top-p" /> top_p
-          </label>
+          <div class="param-label-group">
+            <label class="checkbox-row">
+              <input type="checkbox" id="enable-top-p" />
+              <span>top_p</span>
+            </label>
+            <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipTopP" data-tooltip="Nucleus Sampling (0–1): Berücksichtigt nur die wahrscheinlichsten Token, deren kumulierte Wahrscheinlichkeit diesen Wert erreicht. Kleinere Werte machen Antworten fokussierter, höhere vielfältiger." aria-label="Hilfe: top_p">?</button>
+          </div>
           <input type="number" id="setting-top-p" min="0" max="1" step="0.05" value="0.9" disabled />
         </div>
 
         <div class="param-row">
-          <label class="checkbox-row">
-            <input type="checkbox" id="enable-top-k" /> top_k
-          </label>
+          <div class="param-label-group">
+            <label class="checkbox-row">
+              <input type="checkbox" id="enable-top-k" />
+              <span>top_k</span>
+            </label>
+            <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipTopK" data-tooltip="Begrenzt die Token-Auswahl bei jedem Schritt auf die K wahrscheinlichsten Token. Kleinere Werte reduzieren unwahrscheinliche Wörter; 0 deaktiviert die Begrenzung." aria-label="Hilfe: top_k">?</button>
+          </div>
           <input type="number" id="setting-top-k" min="0" value="40" disabled />
         </div>
 
         <div class="param-row">
-          <label class="checkbox-row">
-            <input type="checkbox" id="enable-num-ctx" /> num_ctx
-          </label>
+          <div class="param-label-group">
+            <label class="checkbox-row">
+              <input type="checkbox" id="enable-min-p" />
+              <span>min_p</span>
+            </label>
+            <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipMinP" data-tooltip="Mindestwahrscheinlichkeit (0–1) relativ zum wahrscheinlichsten Token (Alternative zu top_p). Beispiel: Bei 0.05 und Top-Token 0.8 werden nur Token ab 0.04 berücksichtigt. 0 deaktiviert den Filter." aria-label="Hilfe: min_p">?</button>
+          </div>
+          <input type="number" id="setting-min-p" min="0" max="1" step="0.01" value="0.05" disabled />
+        </div>
+
+        <div class="param-row">
+          <div class="param-label-group">
+            <label class="checkbox-row">
+              <input type="checkbox" id="enable-presence-penalty" />
+              <span>presence_penalty</span>
+            </label>
+            <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipPresencePenalty" data-tooltip="Bestraft Token, die bereits im bisherigen Text vorgekommen sind (-2 bis 2). Positive Werte (z. B. 0.5–1.5) fördern neue Themen und verringern Wiederholungen; 0 entspricht keiner Anpassung." aria-label="Hilfe: presence_penalty">?</button>
+          </div>
+          <input type="number" id="setting-presence-penalty" min="-2" max="2" step="0.1" value="0" disabled />
+        </div>
+
+        <div class="param-row">
+          <div class="param-label-group">
+            <label class="checkbox-row">
+              <input type="checkbox" id="enable-num-ctx" />
+              <span>num_ctx</span>
+            </label>
+            <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipNumCtx" data-tooltip="Größe des Kontextfensters in Token (Prompt, Gesprächsverlauf und Antwort). Höhere Werte ermöglichen längere Chats und Dateien, benötigen aber deutlich mehr VRAM/RAM." aria-label="Hilfe: num_ctx">?</button>
+          </div>
           <select id="setting-num-ctx" disabled></select>
         </div>
         <small class="hint" data-i18n="settings.numCtxHint">num_ctx: Kontextfenster. Höher = mehr Verlauf, braucht mehr RAM/VRAM.</small>
 
         <div class="param-row">
-          <label class="checkbox-row">
-            <input type="checkbox" id="enable-num-keep" /> num_keep
-          </label>
+          <div class="param-label-group">
+            <label class="checkbox-row">
+              <input type="checkbox" id="enable-num-keep" />
+              <span>num_keep</span>
+            </label>
+            <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipNumKeep" data-tooltip="Anzahl der ersten Token (z. B. System-Prompt), die beim Überschreiten des Kontextfensters erhalten bleiben und nicht verworfen werden. 0 nutzt den Modell-Standard." aria-label="Hilfe: num_keep">?</button>
+          </div>
           <input type="number" id="setting-num-keep" min="0" value="0" disabled />
         </div>
 
         <div class="param-row">
-          <label class="checkbox-row">
-            <input type="checkbox" id="enable-max-tokens" /> <span data-i18n="settings.maxTokens">num_predict (Max Tokens)</span>
-          </label>
+          <div class="param-label-group">
+            <label class="checkbox-row">
+              <input type="checkbox" id="enable-max-tokens" />
+              <span data-i18n="settings.maxTokens">num_predict (Max Tokens)</span>
+            </label>
+            <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipMaxTokens" data-tooltip="Maximale Anzahl an Token, die das Modell pro Antwort generieren darf. 0 oder deaktiviert nutzt den Modell-Standard (bis zum Stopp-Token)." aria-label="Hilfe: num_predict">?</button>
+          </div>
           <input type="number" id="setting-max-tokens" min="0" value="0" disabled />
         </div>
 
         <div class="param-row">
-          <label class="checkbox-row">
-            <input type="checkbox" id="enable-draft-num-predict" /> draft_num_predict
-          </label>
+          <div class="param-label-group">
+            <label class="checkbox-row">
+              <input type="checkbox" id="enable-draft-num-predict" />
+              <span>draft_num_predict</span>
+            </label>
+            <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipDraftNumPredict" data-tooltip="Anzahl der Token, die ein Draft-Modell beim Speculative Decoding pro Schritt voraussagt, um die Generierung zu beschleunigen. Nur relevant, wenn der Server Speculative Decoding nutzt." aria-label="Hilfe: draft_num_predict">?</button>
+          </div>
           <input type="number" id="setting-draft-num-predict" min="0" value="0" disabled />
         </div>
 
         <div class="tool-field">
-          <label for="setting-system-prompt" data-i18n="settings.systemPrompt">System-Prompt</label>
+          <div class="param-field-label-row">
+            <label for="setting-system-prompt" data-i18n="settings.systemPrompt">System-Prompt</label>
+            <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipSystemPrompt" data-tooltip="Optionale globale Anweisung, die dem Modell vor jeder Konversation mitgegeben wird, um Rolle, Stil, Sprache oder Regeln festzulegen." aria-label="Hilfe: System-Prompt">?</button>
+          </div>
           <textarea id="setting-system-prompt" rows="3" placeholder="Optional: System-Anweisung für das Modell" data-i18n-placeholder="settings.systemPromptPlaceholder"></textarea>
         </div>
 
         <div class="param-row">
-          <label class="checkbox-row">
-            <input type="checkbox" id="setting-keep-alive" checked />
-            <span data-i18n="settings.keepAlive">Modell aktiv halten</span>
-          </label>
+          <div class="param-label-group">
+            <label class="checkbox-row">
+              <input type="checkbox" id="setting-keep-alive" checked />
+              <span data-i18n="settings.keepAlive">Modell aktiv halten</span>
+            </label>
+            <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipKeepAlive" data-tooltip="Legt fest, wie lange das Modell nach einer Anfrage im VRAM/RAM geladen bleibt. Aus = sofort entladen (0), -1 = dauerhaft geladen, oder eine Dauer wie 5m, 1h, 300." aria-label="Hilfe: keep_alive">?</button>
+          </div>
           <select id="setting-keep-alive-duration">
             <option value="1m" data-i18n="settings.keepAlive1m">1 Minute (1m)</option>
             <option value="5m" selected data-i18n="settings.keepAlive5m">5 Minuten (5m)</option>
@@ -433,7 +489,10 @@
         <small class="hint" data-i18n="settings.keepAliveHint">keep_alive: Aus = sofort entladen (0). An = gewählte Haltezeit oder eigene Angabe (z. B. 30s, 2h, 300 Sek.).</small>
 
         <div class="param-row">
-          <label for="setting-max-tool-iterations" class="param-label" data-i18n="settings.maxToolIterations">Max. Tool-Aufrufe</label>
+          <div class="param-label-group">
+            <label for="setting-max-tool-iterations" class="param-label" data-i18n="settings.maxToolIterations">Max. Tool-Aufrufe</label>
+            <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipMaxToolIterations" data-tooltip="Maximale Anzahl aufeinanderfolgender Tool-Calling-Durchläufe pro Nachricht (1–100). Verhindert Endlosschleifen bei autonomen Tool-Aufrufen." aria-label="Hilfe: Max. Tool-Aufrufe">?</button>
+          </div>
           <input type="number" id="setting-max-tool-iterations" min="1" max="100" step="1" value="20" />
         </div>
         <small class="hint" data-i18n="settings.maxToolIterationsHint">Maximale Anzahl von Tool-Calling-Durchläufen pro Nachricht (Standard: 20).</small>
@@ -446,6 +505,7 @@
         <button type="submit" id="settings-editor-save-btn" class="btn btn-primary" data-i18n="settingsManager.save">Einstellung speichern</button>
       </div>
     </form>
+    <div id="settings-param-tooltip" class="param-tooltip" role="tooltip" hidden></div>
   </dialog>
 
   <!-- Debug-Panel -->

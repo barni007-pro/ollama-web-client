@@ -1000,6 +1000,49 @@ function renderCapabilityChips(capabilities) {
   }
 }
 
+function extractModelContextLength(info) {
+  const toPositiveNumber = (val) => {
+    const num = Number(val);
+    return Number.isFinite(num) && num > 0 ? num : null;
+  };
+
+  const modelInfo = info?.model_info;
+  if (modelInfo && typeof modelInfo === 'object') {
+    // 1. Bevorzugt über general.architecture (z. B. "gemma3" -> "gemma3.context_length")
+    const arch = typeof modelInfo['general.architecture'] === 'string'
+      ? modelInfo['general.architecture'].trim()
+      : '';
+    if (arch) {
+      const archCtx = toPositiveNumber(modelInfo[`${arch}.context_length`]);
+      if (archCtx !== null) return archCtx;
+    }
+
+    // 2. Beliebiger *.context_length-Schlüssel in model_info (nicht serving_context_length)
+    //    Einfache Architektur-Schlüssel (genau ein Punkt) vor verschachtelten Schlüsseln bevorzugen
+    const primaryMatches = [];
+    const nestedMatches = [];
+    for (const [key, value] of Object.entries(modelInfo)) {
+      if (!key.endsWith('.context_length')) continue;
+      const num = toPositiveNumber(value);
+      if (num === null) continue;
+      if (key.indexOf('.') === key.lastIndexOf('.')) {
+        primaryMatches.push(num);
+      } else {
+        nestedMatches.push(num);
+      }
+    }
+    if (primaryMatches.length > 0) return Math.max(...primaryMatches);
+    if (nestedMatches.length > 0) return Math.max(...nestedMatches);
+
+    // 3. Direkter context_length-Schlüssel in model_info
+    const directModelCtx = toPositiveNumber(modelInfo.context_length);
+    if (directModelCtx !== null) return directModelCtx;
+  }
+
+  // Fallback nur, wenn model_info keinen *.context_length-Eintrag enthält
+  return toPositiveNumber(info?.context_length ?? info?.serving_context_length);
+}
+
 function renderModelDetails(info) {
   // Eigenschaften aus /api/show "capabilities" als Chips anzeigen
   const capabilities = info.capabilities ?? [];
@@ -1010,7 +1053,7 @@ function renderModelDetails(info) {
   if (details.parameter_size) parts.push(t('model.parameter', { value: details.parameter_size }));
   if (details.family) parts.push(t('model.family', { value: details.family }));
   if (details.quantization_level) parts.push(t('model.quantization', { value: details.quantization_level }));
-  const ctxLength = info.model_info?.['llama.context_length'] ?? info.model_info?.['qwen3.context_length'] ?? info.model_info?.['context_length'] ?? info.serving_context_length;
+  const ctxLength = extractModelContextLength(info);
   if (ctxLength) parts.push(t('model.context', { value: Number(ctxLength).toLocaleString(getLocale()) }));
   els.modelInfo.textContent = parts.join(' · ');
 
@@ -1167,6 +1210,8 @@ function buildOptions() {
   if (s.temperature.enabled) options.temperature = s.temperature.value;
   if (s.topP.enabled) options.top_p = s.topP.value;
   if (s.topK.enabled) options.top_k = s.topK.value;
+  if (s.minP?.enabled) options.min_p = s.minP.value;
+  if (s.presencePenalty?.enabled) options.presence_penalty = s.presencePenalty.value;
   if (s.numCtx.enabled) options.num_ctx = s.numCtx.value;
   if (s.numKeep.enabled) options.num_keep = s.numKeep.value;
   if (s.maxTokens.enabled) options.num_predict = s.maxTokens.value;

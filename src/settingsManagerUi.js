@@ -51,6 +51,8 @@ export function formatSettingsSummary(profile) {
   if (profile.temperature?.enabled) parts.push(`temp ${profile.temperature.value}`);
   if (profile.topP?.enabled) parts.push(`top_p ${profile.topP.value}`);
   if (profile.topK?.enabled) parts.push(`top_k ${profile.topK.value}`);
+  if (profile.minP?.enabled) parts.push(`min_p ${profile.minP.value}`);
+  if (profile.presencePenalty?.enabled) parts.push(`presence_penalty ${profile.presencePenalty.value}`);
   if (profile.numCtx?.enabled) parts.push(`ctx ${formatCtx(profile.numCtx.value)}`);
   if (profile.numKeep?.enabled) parts.push(`keep ${profile.numKeep.value}`);
   if (profile.maxTokens?.enabled) parts.push(`max ${profile.maxTokens.value}`);
@@ -105,6 +107,10 @@ export function initSettingsManagerUi({
   const topP = $('setting-top-p');
   const enableTopK = $('enable-top-k');
   const topK = $('setting-top-k');
+  const enableMinP = $('enable-min-p');
+  const minP = $('setting-min-p');
+  const enablePresencePenalty = $('enable-presence-penalty');
+  const presencePenalty = $('setting-presence-penalty');
   const enableNumCtx = $('enable-num-ctx');
   const numCtx = $('setting-num-ctx');
   const enableNumKeep = $('enable-num-keep');
@@ -118,6 +124,8 @@ export function initSettingsManagerUi({
   const keepAliveDuration = $('setting-keep-alive-duration');
   const keepAliveCustom = $('setting-keep-alive-custom');
   const maxToolIterations = $('setting-max-tool-iterations');
+  const editorBody = editorForm?.querySelector('.settings-editor-body');
+  const paramTooltipEl = $('settings-param-tooltip');
 
   if (!dialog) {
     return {
@@ -127,6 +135,48 @@ export function initSettingsManagerUi({
   }
 
   let editingProfileId = null;
+  let activeTooltipBtn = null;
+  let pinnedTooltipBtn = null;
+
+  function hideParamTooltip() {
+    activeTooltipBtn = null;
+    pinnedTooltipBtn = null;
+    if (!paramTooltipEl) return;
+    paramTooltipEl.hidden = true;
+    paramTooltipEl.classList.remove('is-visible', 'is-below');
+  }
+
+  function showParamTooltip(btn) {
+    if (!paramTooltipEl || !btn) return;
+    const text = btn.getAttribute('data-tooltip')?.trim();
+    if (!text) return;
+
+    activeTooltipBtn = btn;
+    paramTooltipEl.textContent = text;
+    paramTooltipEl.classList.remove('is-visible', 'is-below');
+    paramTooltipEl.hidden = false;
+
+    const rect = btn.getBoundingClientRect();
+    const tipRect = paramTooltipEl.getBoundingClientRect();
+    const margin = 10;
+    const gap = 8;
+
+    let top = rect.top - tipRect.height - gap;
+    let isBelow = false;
+    if (top < margin) {
+      top = rect.bottom + gap;
+      isBelow = true;
+    }
+
+    let left = rect.left + rect.width / 2 - tipRect.width / 2;
+    const maxLeft = window.innerWidth - tipRect.width - margin;
+    left = Math.max(margin, Math.min(left, maxLeft));
+
+    paramTooltipEl.style.top = `${Math.round(top)}px`;
+    paramTooltipEl.style.left = `${Math.round(left)}px`;
+    paramTooltipEl.classList.toggle('is-below', isBelow);
+    paramTooltipEl.classList.add('is-visible');
+  }
 
   function populateNumCtxOptions() {
     if (!numCtx) return;
@@ -285,6 +335,7 @@ export function initSettingsManagerUi({
   }
 
   function showListView() {
+    hideParamTooltip();
     listView.hidden = false;
     editorForm.hidden = true;
     renderSettingsList();
@@ -304,6 +355,8 @@ export function initSettingsManagerUi({
 
     syncParam(enableTopP, topP, src.topP);
     syncParam(enableTopK, topK, src.topK);
+    syncParam(enableMinP, minP, src.minP);
+    syncParam(enablePresencePenalty, presencePenalty, src.presencePenalty);
     syncParam(enableNumKeep, numKeep, src.numKeep);
     syncParam(enableMaxTokens, maxTokens, src.maxTokens);
     syncParam(enableDraftNumPredict, draftNumPredict, src.draftNumPredict);
@@ -348,6 +401,8 @@ export function initSettingsManagerUi({
       temperature: { enabled: enableTemperature.checked, value: safeFloat(temperature.value, 0.7) },
       topP: { enabled: enableTopP.checked, value: safeFloat(topP.value, 0.9) },
       topK: { enabled: enableTopK.checked, value: safeInt(topK.value, 40) },
+      minP: { enabled: enableMinP.checked, value: safeFloat(minP.value, 0.05) },
+      presencePenalty: { enabled: enablePresencePenalty.checked, value: safeFloat(presencePenalty.value, 0) },
       maxTokens: { enabled: enableMaxTokens.checked, value: safeInt(maxTokens.value, 0) },
       numCtx: { enabled: enableNumCtx.checked, value: safeInt(numCtx.value, 2048) },
       numKeep: { enabled: enableNumKeep.checked, value: safeInt(numKeep.value, 0) },
@@ -413,6 +468,8 @@ export function initSettingsManagerUi({
     [enableTemperature, temperature],
     [enableTopP, topP],
     [enableTopK, topK],
+    [enableMinP, minP],
+    [enablePresencePenalty, presencePenalty],
     [enableNumCtx, numCtx],
     [enableNumKeep, numKeep],
     [enableMaxTokens, maxTokens],
@@ -431,6 +488,40 @@ export function initSettingsManagerUi({
     keepAliveCustom.hidden = !isCustom;
     if (isCustom) keepAliveCustom.focus();
   });
+
+  // Parameter-Tooltips (Hover auf Label-Gruppe oder Hilfe-Icon, Fokus & Klick)
+  if (editorForm && paramTooltipEl) {
+    const labelContainers = editorForm.querySelectorAll('.param-label-group, .param-field-label-row');
+    for (const container of labelContainers) {
+      const helpBtn = container.querySelector('[data-param-tooltip]');
+      if (!helpBtn) continue;
+
+      container.addEventListener('mouseenter', () => showParamTooltip(helpBtn));
+      container.addEventListener('mouseleave', () => {
+        if (pinnedTooltipBtn !== helpBtn) {
+          hideParamTooltip();
+        }
+      });
+
+      helpBtn.addEventListener('focus', () => showParamTooltip(helpBtn));
+      helpBtn.addEventListener('blur', () => hideParamTooltip());
+      helpBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (pinnedTooltipBtn === helpBtn) {
+          helpBtn.blur();
+          hideParamTooltip();
+        } else {
+          pinnedTooltipBtn = helpBtn;
+          showParamTooltip(helpBtn);
+        }
+      });
+    }
+
+    editorBody?.addEventListener('scroll', hideParamTooltip, { passive: true });
+    dialog.addEventListener('close', hideParamTooltip);
+    window.addEventListener('resize', hideParamTooltip);
+  }
 
   // Manager-Buttons
   newBtn?.addEventListener('click', () => openEditor(null));
@@ -459,6 +550,9 @@ export function initSettingsManagerUi({
     },
     refreshTranslations() {
       populateNumCtxOptions();
+      if (activeTooltipBtn && paramTooltipEl && !paramTooltipEl.hidden) {
+        showParamTooltip(activeTooltipBtn);
+      }
       if (!listView.hidden) {
         renderSettingsList();
       } else {
