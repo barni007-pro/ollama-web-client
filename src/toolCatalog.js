@@ -15,7 +15,7 @@ function getCurrentAppVersion() {
   if (typeof __APP_VERSION__ !== 'undefined' && __APP_VERSION__) {
     return String(__APP_VERSION__);
   }
-  return '1.8.0';
+  return '1.8.1';
 }
 
 function isSafeToolFilename(file) {

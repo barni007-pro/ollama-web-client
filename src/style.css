@@ -2914,14 +2914,283 @@ dialog::backdrop {
   border-color: rgba(108, 140, 255, 0.45);
 }
 
-/* ---------- Sidebar App-Version ---------- */
+/* ---------- Sidebar App-Version & PythonRunner-Chip ---------- */
 .sidebar-app-version {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
   font-size: 0.76rem;
   color: var(--text-dim);
-  text-align: center;
-  padding-top: 4px;
+  padding-top: 6px;
   border-top: 1px solid var(--border);
   margin-top: 2px;
+}
+
+.sidebar-app-version-text {
+  white-space: nowrap;
+}
+
+.python-runner-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.3;
+  font-family: inherit;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-dim);
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, filter 0.15s ease;
+}
+
+.python-runner-chip:hover {
+  filter: brightness(1.12);
+}
+
+.python-runner-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.python-runner-chip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--text-dim);
+}
+
+.python-runner-chip.is-online {
+  background: rgba(62, 207, 142, 0.14);
+  border-color: rgba(62, 207, 142, 0.48);
+  color: #7ef0bb;
+}
+
+.python-runner-chip.is-online .python-runner-chip-dot {
+  background: var(--success);
+  box-shadow: 0 0 6px rgba(62, 207, 142, 0.65);
+}
+
+.python-runner-chip.is-offline {
+  background: rgba(255, 92, 108, 0.14);
+  border-color: rgba(255, 92, 108, 0.48);
+  color: #ff949f;
+}
+
+.python-runner-chip.is-offline .python-runner-chip-dot {
+  background: var(--danger);
+  box-shadow: 0 0 6px rgba(255, 92, 108, 0.6);
+}
+
+.python-runner-chip.is-checking {
+  background: rgba(108, 140, 255, 0.12);
+  border-color: rgba(108, 140, 255, 0.4);
+  color: #b4c4ff;
+}
+
+.python-runner-chip.is-checking .python-runner-chip-dot {
+  background: var(--accent);
+  animation: python-runner-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes python-runner-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+/* ---------- PythonRunner Info- & Einrichtungs-Dialog ---------- */
+.python-runner-dialog {
+  width: 660px;
+  max-width: 94vw;
+  max-height: 90vh;
+  padding: 0;
+  overflow: hidden;
+}
+
+.python-runner-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.python-runner-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 58px 14px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.python-runner-header h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.python-runner-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.python-runner-body {
+  padding: 16px 18px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.python-runner-status-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+}
+
+.python-runner-status-card.is-online {
+  background: rgba(62, 207, 142, 0.09);
+  border-color: rgba(62, 207, 142, 0.45);
+}
+
+.python-runner-status-card.is-offline {
+  background: rgba(255, 92, 108, 0.09);
+  border-color: rgba(255, 92, 108, 0.45);
+}
+
+.python-runner-status-card.is-checking {
+  background: rgba(108, 140, 255, 0.09);
+  border-color: rgba(108, 140, 255, 0.4);
+}
+
+.python-runner-status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.92rem;
+}
+
+.python-runner-status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--text-dim);
+}
+
+.python-runner-status-card.is-online .python-runner-status-dot {
+  background: var(--success);
+  box-shadow: 0 0 8px rgba(62, 207, 142, 0.65);
+}
+
+.python-runner-status-card.is-offline .python-runner-status-dot {
+  background: var(--danger);
+  box-shadow: 0 0 8px rgba(255, 92, 108, 0.6);
+}
+
+.python-runner-status-card.is-checking .python-runner-status-dot {
+  background: var(--accent);
+  animation: python-runner-pulse 1.2s ease-in-out infinite;
+}
+
+.python-runner-status-detail {
+  font-size: 0.84rem;
+  color: var(--text);
+  line-height: 1.45;
+}
+
+.python-runner-status-endpoint {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  word-break: break-all;
+}
+
+.python-runner-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.python-runner-section h3 {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--text);
+}
+
+.python-runner-section p {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.python-runner-option {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.python-runner-option-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.python-runner-code {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  color: var(--text);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.python-runner-url-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.python-runner-url-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.python-runner-url-row input {
+  flex: 1 1 220px;
+  min-width: 0;
+  background: var(--bg-input);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 0.84rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.python-runner-url-row input:focus {
+  outline: none;
+  border-color: var(--accent);
 }
 
 /* ---------- Einstellungs-Manager & Editor ---------- */

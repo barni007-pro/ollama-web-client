@@ -11,7 +11,13 @@ import {
   getCodingWorkspaceRoot,
   setCodingWorkspaceRoot,
 } from './toolStorage.js';
-import { executeTool, pickLocalFolder } from './toolSandbox.js';
+import {
+  executeTool,
+  pickLocalFolder,
+  checkPythonRunnerStatus,
+  getCustomPythonRunnerUrl,
+  setCustomPythonRunnerUrl,
+} from './toolSandbox.js';
 import { initToolManagerUi } from './toolManagerUi.js';
 import { loadServers, getActiveServer, setActiveServerId } from './serverStorage.js';
 import { initServerManagerUi } from './serverManagerUi.js';
@@ -124,6 +130,18 @@ const els = {
   newChatBtn: $('new-chat-btn'),
   language: $('setting-language'),
   appVersionValue: $('app-version-value'),
+  pythonRunnerChip: $('python-runner-chip'),
+  pythonRunnerDialog: $('python-runner-dialog'),
+  pythonRunnerCloseBtn: $('python-runner-close-btn'),
+  pythonRunnerRecheckBtn: $('python-runner-recheck-btn'),
+  pythonRunnerStatusCard: $('python-runner-status-card'),
+  pythonRunnerStatusTitle: $('python-runner-status-title'),
+  pythonRunnerStatusDetail: $('python-runner-status-detail'),
+  pythonRunnerStatusEndpoint: $('python-runner-status-endpoint'),
+  pythonRunnerUrlForm: $('python-runner-url-form'),
+  pythonRunnerUrlInput: $('python-runner-url-input'),
+  pythonRunnerUrlSaveBtn: $('python-runner-url-save-btn'),
+  pythonRunnerUrlResetBtn: $('python-runner-url-reset-btn'),
   currentModelLabel: $('current-model-label'),
   chatState: $('chat-state'),
   saveChatBtn: $('save-chat-btn'),
@@ -2046,6 +2064,7 @@ function resolveKeepAlive() {
 function applyLanguageUi() {
   applyTranslations();
   renderConnectionStatus();
+  renderPythonRunnerStatus();
   els.currentModelLabel.textContent = state.currentModel || t('header.noModelSelected');
   els.chatState.textContent = state.streaming ? t('header.generating') : '';
   updateSidebarToggleLabels(els.app.classList.contains('sidebar-collapsed'));
@@ -2671,14 +2690,176 @@ els.codingWorkspaceClearBtn?.addEventListener('click', () => {
   els.codingWorkspaceInput?.focus();
 });
 
+// ---------- PythonRunner Status-Chip & Hinweis-Dialog ----------
+let pythonRunnerState = {
+  status: 'checking', // 'checking' | 'online' | 'no-python' | 'offline'
+  reachable: false,
+  pythonAvailable: null,
+  pythonVersion: '',
+  pythonCommand: '',
+  runner: '',
+  endpoint: '',
+  error: '',
+  legacy: false,
+};
+let pythonRunnerCheckInFlight = false;
+
+function renderPythonRunnerStatus() {
+  const s = pythonRunnerState;
+  const visualClass = s.status === 'online'
+    ? 'is-online'
+    : s.status === 'checking'
+      ? 'is-checking'
+      : 'is-offline';
+
+  if (els.pythonRunnerChip) {
+    els.pythonRunnerChip.classList.remove('is-online', 'is-offline', 'is-checking');
+    els.pythonRunnerChip.classList.add(visualClass);
+
+    let tooltip = t('pythonRunner.chipTooltipOffline');
+    if (s.status === 'checking') {
+      tooltip = t('pythonRunner.chipTooltipChecking');
+    } else if (s.status === 'online') {
+      tooltip = s.pythonVersion
+        ? t('pythonRunner.chipTooltipOnline', { version: s.pythonVersion })
+        : t('pythonRunner.chipTooltipOnlineSimple');
+    } else if (s.status === 'no-python') {
+      tooltip = t('pythonRunner.chipTooltipNoPython');
+    }
+    els.pythonRunnerChip.title = tooltip;
+    els.pythonRunnerChip.setAttribute('aria-label', tooltip);
+  }
+
+  if (els.pythonRunnerStatusCard) {
+    els.pythonRunnerStatusCard.classList.remove('is-online', 'is-offline', 'is-checking');
+    els.pythonRunnerStatusCard.classList.add(visualClass);
+  }
+
+  if (els.pythonRunnerStatusTitle && els.pythonRunnerStatusDetail && els.pythonRunnerStatusEndpoint) {
+    if (s.status === 'checking') {
+      els.pythonRunnerStatusTitle.textContent = t('pythonRunner.statusChecking');
+      els.pythonRunnerStatusDetail.textContent = t('pythonRunner.statusCheckingDetail');
+      els.pythonRunnerStatusEndpoint.hidden = true;
+      els.pythonRunnerStatusEndpoint.textContent = '';
+    } else if (s.status === 'online') {
+      if (s.legacy) {
+        els.pythonRunnerStatusTitle.textContent = t('pythonRunner.statusOnlineLegacy');
+        els.pythonRunnerStatusDetail.textContent = t('pythonRunner.statusOnlineLegacyDetail');
+      } else {
+        els.pythonRunnerStatusTitle.textContent = s.pythonVersion
+          ? t('pythonRunner.statusOnlineWithVersion', { version: s.pythonVersion })
+          : t('pythonRunner.statusOnline');
+        els.pythonRunnerStatusDetail.textContent = t('pythonRunner.statusOnlineDetail');
+      }
+      if (s.endpoint) {
+        els.pythonRunnerStatusEndpoint.textContent = t('pythonRunner.statusEndpointLabel', { endpoint: s.endpoint });
+        els.pythonRunnerStatusEndpoint.hidden = false;
+      } else {
+        els.pythonRunnerStatusEndpoint.hidden = true;
+      }
+    } else if (s.status === 'no-python') {
+      els.pythonRunnerStatusTitle.textContent = t('pythonRunner.statusNoPython');
+      els.pythonRunnerStatusDetail.textContent = t('pythonRunner.statusNoPythonDetail');
+      const parts = [];
+      if (s.endpoint) parts.push(t('pythonRunner.statusEndpointLabel', { endpoint: s.endpoint }));
+      if (s.error) parts.push(t('pythonRunner.statusErrorLabel', { error: s.error }));
+      els.pythonRunnerStatusEndpoint.textContent = parts.join(' · ');
+      els.pythonRunnerStatusEndpoint.hidden = parts.length === 0;
+    } else {
+      els.pythonRunnerStatusTitle.textContent = t('pythonRunner.statusOffline');
+      els.pythonRunnerStatusDetail.textContent = t('pythonRunner.statusOfflineDetail');
+      if (s.error) {
+        els.pythonRunnerStatusEndpoint.textContent = t('pythonRunner.statusErrorLabel', { error: s.error });
+        els.pythonRunnerStatusEndpoint.hidden = false;
+      } else {
+        els.pythonRunnerStatusEndpoint.hidden = true;
+      }
+    }
+  }
+
+  if (els.pythonRunnerRecheckBtn) {
+    els.pythonRunnerRecheckBtn.disabled = pythonRunnerCheckInFlight;
+  }
+}
+
+function syncPythonRunnerUrlInput() {
+  const custom = getCustomPythonRunnerUrl();
+  if (els.pythonRunnerUrlInput) {
+    els.pythonRunnerUrlInput.value = custom;
+  }
+  if (els.pythonRunnerUrlResetBtn) {
+    els.pythonRunnerUrlResetBtn.hidden = !custom;
+  }
+}
+
+async function refreshPythonRunnerStatus() {
+  if (pythonRunnerCheckInFlight) return;
+  pythonRunnerCheckInFlight = true;
+  pythonRunnerState = {
+    ...pythonRunnerState,
+    status: 'checking',
+    error: '',
+  };
+  renderPythonRunnerStatus();
+
+  try {
+    const result = await checkPythonRunnerStatus({ timeoutMs: 4000 });
+    pythonRunnerState = result;
+  } catch (err) {
+    pythonRunnerState = {
+      status: 'offline',
+      reachable: false,
+      pythonAvailable: false,
+      pythonVersion: '',
+      pythonCommand: '',
+      runner: '',
+      endpoint: '',
+      error: err?.message || String(err),
+      legacy: false,
+    };
+  } finally {
+    pythonRunnerCheckInFlight = false;
+    renderPythonRunnerStatus();
+  }
+}
+
+function openPythonRunnerDialog() {
+  syncPythonRunnerUrlInput();
+  renderPythonRunnerStatus();
+  if (els.pythonRunnerDialog && !els.pythonRunnerDialog.open) {
+    els.pythonRunnerDialog.showModal();
+  }
+}
+
+els.pythonRunnerChip?.addEventListener('click', openPythonRunnerDialog);
+els.pythonRunnerCloseBtn?.addEventListener('click', () => els.pythonRunnerDialog?.close());
+els.pythonRunnerRecheckBtn?.addEventListener('click', () => {
+  refreshPythonRunnerStatus();
+});
+els.pythonRunnerUrlForm?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const saved = setCustomPythonRunnerUrl(els.pythonRunnerUrlInput?.value || '');
+  syncPythonRunnerUrlInput();
+  showToast(saved ? t('pythonRunner.toastUrlSaved') : t('pythonRunner.toastUrlReset'), 'success');
+  refreshPythonRunnerStatus();
+});
+els.pythonRunnerUrlResetBtn?.addEventListener('click', () => {
+  setCustomPythonRunnerUrl('');
+  syncPythonRunnerUrlInput();
+  showToast(t('pythonRunner.toastUrlReset'), 'success');
+  refreshPythonRunnerStatus();
+});
+
 syncCodingWorkspaceUi();
 setSidebarCollapsed(lsBool('ollama_sidebar_collapsed'));
 renderServerSelector();
 renderSettingsSelector();
 els.currentModelLabel.textContent = state.currentModel || t('header.noModelSelected');
 renderConnectionStatus();
+renderPythonRunnerStatus();
 renderMessages();
 connect();
+refreshPythonRunnerStatus();
 
 // PWA Service Worker registrieren (ermöglicht Installation als eigenständige Web-App)
 if ('serviceWorker' in navigator) {

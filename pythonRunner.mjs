@@ -114,10 +114,116 @@ function buildCorsHeaders(origin) {
   return {
     'Access-Control-Allow-Origin': origin,
     Vary: 'Origin',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Allow-Private-Network': 'true',
   };
+}
+
+function probePythonCandidate(candidates, idx, timeoutMs, signal) {
+  return new Promise((resolve) => {
+    if (idx >= candidates.length) {
+      resolve({
+        pythonAvailable: false,
+        pythonVersion: '',
+        pythonCommand: '',
+        error: 'Kein Python-Interpreter gefunden (python / py / python3). Bitte Python installieren oder PYTHON_BIN setzen.',
+      });
+      return;
+    }
+
+    const [cmd, prefixArgs] = candidates[idx];
+    const spawnOpts = {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+      env: {
+        ...process.env,
+        PYTHONIOENCODING: 'utf-8',
+        PYTHONUTF8: '1',
+      },
+    };
+
+    let proc;
+    try {
+      proc = spawn(cmd, [...prefixArgs, '--version'], spawnOpts);
+    } catch {
+      resolve(probePythonCandidate(candidates, idx + 1, timeoutMs, signal));
+      return;
+    }
+
+    let settled = false;
+    let stdout = '';
+    let stderr = '';
+
+    const killProc = () => {
+      try {
+        if (!proc.killed) proc.kill();
+      } catch {
+        // ignorieren
+      }
+    };
+
+    const onAbort = () => {
+      killProc();
+    };
+
+    if (signal) {
+      if (signal.aborted) {
+        onAbort();
+      } else {
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+    }
+
+    const timer = setTimeout(() => {
+      killProc();
+    }, timeoutMs);
+
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onAbort);
+    };
+
+    proc.stdout.setEncoding('utf8');
+    proc.stderr.setEncoding('utf8');
+    proc.stdout.on('data', (d) => { stdout += d; });
+    proc.stderr.on('data', (d) => { stderr += d; });
+
+    proc.on('error', () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(probePythonCandidate(candidates, idx + 1, timeoutMs, signal));
+    });
+
+    proc.on('close', (code) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+
+      const versionLine = (stdout || stderr).trim().split(/\r?\n/)[0]?.trim() || '';
+      if (code === 0 && versionLine && /python/i.test(versionLine)) {
+        const commandLabel = [cmd, ...prefixArgs].join(' ');
+        resolve({
+          pythonAvailable: true,
+          pythonVersion: versionLine,
+          pythonCommand: commandLabel,
+          error: '',
+        });
+        return;
+      }
+
+      resolve(probePythonCandidate(candidates, idx + 1, timeoutMs, signal));
+    });
+  });
+}
+
+/**
+ * Prüft, ob ein lokaler Python-Interpreter verfügbar ist und liest dessen Version aus.
+ */
+export function probeLocalPython({ timeoutMs = 3000, signal = null } = {}) {
+  const candidates = getPythonCandidates();
+  return probePythonCandidate(candidates, 0, timeoutMs, signal);
 }
 
 function spawnPythonCandidate(candidates, idx, payloadJson, timeoutMs, signal, workspaceRoot = '') {
@@ -285,7 +391,7 @@ export function runLocalPythonScript({
 }
 
 /**
- * HTTP-Handler für POST /api/tools/python (für server.mjs und Vite Dev-Server).
+ * HTTP-Handler für GET/POST /api/tools/python (für server.mjs und Vite Dev-Server).
  */
 export async function handlePythonToolRequest(req, res) {
   const origin = req.headers?.origin || '';
@@ -302,8 +408,30 @@ export async function handlePythonToolRequest(req, res) {
     return;
   }
 
+  if (req.method === 'GET') {
+    const ac = new AbortController();
+    res.on('close', () => {
+      if (!res.writableEnded) ac.abort();
+    });
+    const probe = await probeLocalPython({ timeoutMs: 3000, signal: ac.signal });
+    sendJson(
+      res,
+      200,
+      {
+        ok: true,
+        runner: 'node',
+        pythonAvailable: probe.pythonAvailable,
+        pythonVersion: probe.pythonVersion,
+        pythonCommand: probe.pythonCommand,
+        error: probe.error,
+      },
+      { ...corsHeaders, 'Cache-Control': 'no-store' },
+    );
+    return;
+  }
+
   if (req.method !== 'POST') {
-    sendJson(res, 405, { ok: false, error: 'Nur POST erlaubt.' }, corsHeaders);
+    sendJson(res, 405, { ok: false, error: 'Nur GET oder POST erlaubt.' }, corsHeaders);
     return;
   }
 

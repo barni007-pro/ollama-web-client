@@ -189,7 +189,19 @@
           </div>
         </div>
         <div class="sidebar-app-version">
-          <span data-i18n="settings.appVersion">App-Version</span>: <span id="app-version-value">1.8.0</span>
+          <span class="sidebar-app-version-text">
+            <span data-i18n="settings.appVersion">App-Version</span>: <span id="app-version-value">1.8.1</span>
+          </span>
+          <button
+            type="button"
+            id="python-runner-chip"
+            class="python-runner-chip is-checking"
+            title="PythonRunner-Status prüfen &amp; Einrichtung öffnen"
+            aria-label="PythonRunner-Status prüfen und Einrichtung öffnen"
+          >
+            <span class="python-runner-chip-dot" aria-hidden="true"></span>
+            <span class="python-runner-chip-label" data-i18n="pythonRunner.chipLabel">PythonRunner</span>
+          </button>
         </div>
       </div>
     </aside>
@@ -784,6 +796,83 @@
         <button type="button" id="tool-confirm-deny-btn" class="btn btn-ghost" data-i18n="toolConfirm.deny">Ablehnen</button>
         <button type="button" id="tool-confirm-approve-btn" class="btn btn-primary" data-i18n="toolConfirm.approve">Ausführen</button>
       </div>
+    </div>
+  </dialog>
+
+  <!-- PythonRunner Status- & Einrichtungs-Dialog -->
+  <dialog id="python-runner-dialog" class="python-runner-dialog">
+    <button type="button" id="python-runner-close-btn" class="dialog-win-close-btn" title="Schließen" aria-label="Schließen" data-i18n-title="dialog.close" data-i18n-aria-label="dialog.close">
+      <svg class="icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+        <path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/>
+      </svg>
+    </button>
+    <div class="python-runner-header">
+      <h2 data-i18n="pythonRunner.dialogTitle">🐍 PythonRunner</h2>
+      <div class="python-runner-header-actions">
+        <button type="button" id="python-runner-recheck-btn" class="btn btn-small btn-ghost" data-i18n="pythonRunner.recheckBtn">⟳ Erneut prüfen</button>
+      </div>
+    </div>
+    <div class="python-runner-body">
+      <div id="python-runner-status-card" class="python-runner-status-card is-checking">
+        <div class="python-runner-status-row">
+          <span class="python-runner-status-dot" aria-hidden="true"></span>
+          <strong id="python-runner-status-title" data-i18n="pythonRunner.statusChecking">Prüfe PythonRunner…</strong>
+        </div>
+        <div id="python-runner-status-detail" class="python-runner-status-detail"></div>
+        <div id="python-runner-status-endpoint" class="python-runner-status-endpoint" hidden></div>
+      </div>
+
+      <section class="python-runner-section">
+        <h3 data-i18n="pythonRunner.purposeTitle">Wofür ist der PythonRunner?</h3>
+        <p data-i18n="pythonRunner.purposeText1">Während JavaScript-Tools direkt im Browser laufen, benötigen Python- und Coding-Tools (z. B. Dateien lesen/bearbeiten, Suche im Workspace, PowerShell) sowie der native Ordner-Auswahldialog Zugriff auf deinen lokalen PC.</p>
+        <p data-i18n="pythonRunner.purposeText2">Da Webbrowser aus Sicherheitsgründen keine lokalen Programme starten dürfen, übernimmt der lokale PythonRunner diese Ausführung sicher auf deinem Rechner.</p>
+      </section>
+
+      <section class="python-runner-section">
+        <h3 data-i18n="pythonRunner.setupTitle">Wie richte ich den PythonRunner ein?</h3>
+
+        <div class="python-runner-option">
+          <div class="python-runner-option-title" data-i18n="pythonRunner.optDesktopTitle">Option 1: Windows Desktop-App (empfohlen)</div>
+          <p data-i18n="pythonRunner.optDesktopDesc">In der nativen Windows-App (OllamaWebClient.exe) ist der PythonRunner bereits fest integriert – es muss kein separater Dienst gestartet werden. Installiere lediglich Python 3 auf deinem PC (python, py -3 oder python3 im PATH).</p>
+        </div>
+
+        <div class="python-runner-option">
+          <div class="python-runner-option-title" data-i18n="pythonRunner.optWinServiceTitle">Option 2: Web-Version (Docker / NAS) – Hintergrund-Dienst unter Windows</div>
+          <p data-i18n="pythonRunner.optWinServiceDesc">Voraussetzung auf deinem PC: Node.js v20+ und Python 3. Projekt lokal ablegen und per Doppelklick starten:</p>
+          <pre class="python-runner-code"><code>Start Python Runner.vbs</code></pre>
+          <p class="hint" data-i18n="pythonRunner.optWinServiceHint">Alternativ in PowerShell: .\start-python-runner.ps1 (läuft unsichtbar auf http://127.0.0.1:4173). Für Autostart eine Verknüpfung in Win + R → shell:startup ablegen.</p>
+        </div>
+
+        <div class="python-runner-option">
+          <div class="python-runner-option-title" data-i18n="pythonRunner.optUnixTitle">Option 3: Lokaler Node-Server (macOS / Linux / Entwicklung)</div>
+          <p data-i18n="pythonRunner.optUnixDesc">Im Projektordner folgenden Befehl ausführen:</p>
+          <pre class="python-runner-code"><code>AUTO_SHUTDOWN=0 node server.mjs</code></pre>
+        </div>
+
+        <div class="python-runner-option">
+          <div class="python-runner-option-title" data-i18n="pythonRunner.optCorsTitle">Hinweis bei Zugriff über eigene HTTPS-Domain (Reverse Proxy)</div>
+          <p data-i18n="pythonRunner.optCorsDesc">Standardmäßig erlaubt der lokale Runner nur localhost und private LAN-Adressen. Bei einer eigenen Domain diese Origin einmalig auf dem PC freigeben und den Runner neu starten:</p>
+          <pre class="python-runner-code"><code>[System.Environment]::SetEnvironmentVariable("PYTHON_RUNNER_ALLOWED_ORIGINS", "https://deine-domain.de", "User")</code></pre>
+        </div>
+      </section>
+
+      <section class="python-runner-section">
+        <h3 data-i18n="pythonRunner.customUrlTitle">Benutzerdefinierte Runner-URL (optional)</h3>
+        <form id="python-runner-url-form" class="python-runner-url-form" novalidate>
+          <div class="python-runner-url-row">
+            <input
+              type="url"
+              id="python-runner-url-input"
+              placeholder="http://127.0.0.1:4173"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button type="submit" id="python-runner-url-save-btn" class="btn btn-small btn-primary" data-i18n="pythonRunner.customUrlSave">Speichern &amp; prüfen</button>
+            <button type="button" id="python-runner-url-reset-btn" class="btn btn-small btn-ghost" data-i18n="pythonRunner.customUrlReset">Zurücksetzen</button>
+          </div>
+          <small class="hint" data-i18n="pythonRunner.customUrlHint">Leer lassen für automatische Erkennung (/api/tools/python bzw. Fallback http://127.0.0.1:4173). Wird lokal im Browser gespeichert.</small>
+        </form>
+      </section>
     </div>
   </dialog>
 

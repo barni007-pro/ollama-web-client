@@ -405,9 +405,29 @@ internal sealed class LocalServer : IDisposable
             return;
         }
 
+        if (req.HttpMethod == "GET")
+        {
+            res.Headers["Cache-Control"] = "no-store";
+            var (pythonAvailable, pythonVersion, pythonCommand, error) = await ProbeLocalPythonAsync(ct);
+            await SendJsonAsync(
+                res,
+                200,
+                new
+                {
+                    ok = true,
+                    runner = "desktop-win",
+                    pythonAvailable,
+                    pythonVersion,
+                    pythonCommand,
+                    error,
+                },
+                ct: ct);
+            return;
+        }
+
         if (req.HttpMethod != "POST")
         {
-            await SendJsonAsync(res, 405, new { ok = false, error = "Nur POST erlaubt." }, ct: ct);
+            await SendJsonAsync(res, 405, new { ok = false, error = "Nur GET oder POST erlaubt." }, ct: ct);
             return;
         }
 
@@ -472,11 +492,7 @@ internal sealed class LocalServer : IDisposable
         }
     }
 
-    private static async Task<(bool Ok, string Output, string Error, bool TimedOut)> RunLocalPythonAsync(
-        string payloadJson,
-        int timeoutMs,
-        string workspaceRoot,
-        CancellationToken ct)
+    private static List<(string FileName, string[] PrefixArgs)> GetPythonCandidates()
     {
         var candidates = new List<(string FileName, string[] PrefixArgs)>();
         var envPython = Environment.GetEnvironmentVariable("PYTHON_BIN");
@@ -490,6 +506,86 @@ internal sealed class LocalServer : IDisposable
             candidates.Add(("py", new[] { "-3" }));
             candidates.Add(("python3", Array.Empty<string>()));
         }
+        return candidates;
+    }
+
+    private static async Task<(bool PythonAvailable, string PythonVersion, string PythonCommand, string Error)> ProbeLocalPythonAsync(
+        CancellationToken ct)
+    {
+        foreach (var (fileName, prefixArgs) in GetPythonCandidates())
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = fileName,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
+            };
+
+            foreach (var arg in prefixArgs) psi.ArgumentList.Add(arg);
+            psi.ArgumentList.Add("--version");
+
+            psi.Environment["PYTHONIOENCODING"] = "utf-8";
+            psi.Environment["PYTHONUTF8"] = "1";
+
+            Process? proc;
+            try
+            {
+                proc = Process.Start(psi);
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                continue;
+            }
+
+            if (proc is null) continue;
+
+            using (proc)
+            {
+                using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                linkedCts.CancelAfter(3000);
+
+                var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+                var stderrTask = proc.StandardError.ReadToEndAsync();
+
+                try
+                {
+                    await proc.WaitForExitAsync(linkedCts.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    try { proc.Kill(entireProcessTree: true); } catch { }
+                    continue;
+                }
+
+                var stdout = (await stdoutTask).Trim();
+                var stderr = (await stderrTask).Trim();
+                var combined = !string.IsNullOrEmpty(stdout) ? stdout : stderr;
+                var firstLine = combined.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? "";
+
+                if (proc.ExitCode == 0 && !string.IsNullOrEmpty(firstLine) && firstLine.Contains("python", StringComparison.OrdinalIgnoreCase))
+                {
+                    var commandLabel = prefixArgs.Length > 0
+                        ? $"{fileName} {string.Join(" ", prefixArgs)}"
+                        : fileName;
+                    return (true, firstLine, commandLabel, "");
+                }
+            }
+        }
+
+        return (false, "", "", "Kein Python-Interpreter gefunden (python / py / python3). Bitte Python installieren oder PYTHON_BIN setzen.");
+    }
+
+    private static async Task<(bool Ok, string Output, string Error, bool TimedOut)> RunLocalPythonAsync(
+        string payloadJson,
+        int timeoutMs,
+        string workspaceRoot,
+        CancellationToken ct)
+    {
+        var candidates = GetPythonCandidates();
 
         string? validWorkspace = null;
         if (!string.IsNullOrWhiteSpace(workspaceRoot))

@@ -173,17 +173,39 @@ export function runToolInSandbox(userCode, args = {}, timeoutMs = 5000, signal =
 }
 
 const LOCAL_RUNNER_BASE_FALLBACK = 'http://127.0.0.1:4173';
+const PYTHON_RUNNER_URL_STORAGE_KEY = 'ollama_python_runner_url';
 
-function getLocalRunnerEndpoints(apiPath) {
-  const endpoints = [];
+export function getCustomPythonRunnerUrl() {
   try {
-    const custom = (localStorage.getItem('ollama_python_runner_url') || '').trim();
-    if (custom) {
-      const base = custom.replace(/\/api\/tools\/python\/?$/, '').replace(/\/+$/, '');
-      endpoints.push(`${base}${apiPath}`);
+    return (localStorage.getItem(PYTHON_RUNNER_URL_STORAGE_KEY) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function setCustomPythonRunnerUrl(rawUrl) {
+  const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  const normalized = trimmed
+    .replace(/\/api\/tools\/python\/?$/i, '')
+    .replace(/\/+$/, '');
+  try {
+    if (normalized) {
+      localStorage.setItem(PYTHON_RUNNER_URL_STORAGE_KEY, normalized);
+    } else {
+      localStorage.removeItem(PYTHON_RUNNER_URL_STORAGE_KEY);
     }
   } catch {
     // ignorieren
+  }
+  return normalized;
+}
+
+function getLocalRunnerEndpoints(apiPath) {
+  const endpoints = [];
+  const custom = getCustomPythonRunnerUrl();
+  if (custom) {
+    const base = custom.replace(/\/api\/tools\/python\/?$/i, '').replace(/\/+$/, '');
+    endpoints.push(`${base}${apiPath}`);
   }
 
   endpoints.push(apiPath);
@@ -200,8 +222,112 @@ function getLocalRunnerEndpoints(apiPath) {
   return endpoints;
 }
 
-function getPythonRunnerEndpoints() {
+export function getPythonRunnerEndpoints() {
   return getLocalRunnerEndpoints('/api/tools/python');
+}
+
+/**
+ * Prüft die Erreichbarkeit des lokalen PythonRunners inkl. Python-Interpreter-Check.
+ * Unterstützt sowohl den neuen GET-Health-Check als auch ältere Runner (HTTP 405 mit JSON { ok: false }).
+ *
+ * @param {object} [opts]
+ * @param {number} [opts.timeoutMs=4000]
+ * @returns {Promise<{
+ *   status: 'online' | 'no-python' | 'offline',
+ *   reachable: boolean,
+ *   pythonAvailable: boolean | null,
+ *   pythonVersion: string,
+ *   pythonCommand: string,
+ *   runner: string,
+ *   endpoint: string,
+ *   error: string,
+ *   legacy: boolean,
+ *   triedEndpoints: string[]
+ * }>}
+ */
+export async function checkPythonRunnerStatus({ timeoutMs = 4000 } = {}) {
+  const endpoints = getPythonRunnerEndpoints();
+  let lastError = '';
+
+  for (let i = 0; i < endpoints.length; i++) {
+    const endpoint = endpoints[i];
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), timeoutMs);
+
+    let res;
+    try {
+      res = await fetch(endpoint, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: ac.signal,
+      });
+    } catch (err) {
+      clearTimeout(timer);
+      const reason = err?.name === 'AbortError' ? `Timeout (${timeoutMs} ms)` : (err?.message || String(err));
+      lastError = `${endpoint}: ${reason}`;
+      continue;
+    }
+    clearTimeout(timer);
+
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      lastError = `${endpoint}: HTTP ${res.status}`;
+      continue;
+    }
+
+    if (res.ok && data?.ok === true) {
+      const pythonAvailable = data.pythonAvailable !== false;
+      return {
+        status: pythonAvailable ? 'online' : 'no-python',
+        reachable: true,
+        pythonAvailable,
+        pythonVersion: typeof data.pythonVersion === 'string' ? data.pythonVersion : '',
+        pythonCommand: typeof data.pythonCommand === 'string' ? data.pythonCommand : '',
+        runner: typeof data.runner === 'string' ? data.runner : '',
+        endpoint,
+        error: typeof data.error === 'string' ? data.error : '',
+        legacy: false,
+        triedEndpoints: endpoints,
+      };
+    }
+
+    // Älterer PythonRunner ohne GET-Health-Check antwortet auf GET mit 405 + JSON { ok: false, error: 'Nur POST erlaubt.' }
+    if (res.status === 405 && data && data.ok === false && typeof data.error === 'string') {
+      return {
+        status: 'online',
+        reachable: true,
+        pythonAvailable: null,
+        pythonVersion: '',
+        pythonCommand: '',
+        runner: '',
+        endpoint,
+        error: '',
+        legacy: true,
+        triedEndpoints: endpoints,
+      };
+    }
+
+    if (data && typeof data.error === 'string' && data.error.trim()) {
+      lastError = `${endpoint}: ${data.error.trim()}`;
+    } else {
+      lastError = `${endpoint}: HTTP ${res.status}`;
+    }
+  }
+
+  return {
+    status: 'offline',
+    reachable: false,
+    pythonAvailable: false,
+    pythonVersion: '',
+    pythonCommand: '',
+    runner: '',
+    endpoint: endpoints[0] || '/api/tools/python',
+    error: lastError,
+    legacy: false,
+    triedEndpoints: endpoints,
+  };
 }
 
 /**
