@@ -36,6 +36,18 @@ function normalizeParam(rawParam, fallbackValue, { integer = false, min = null, 
   return { enabled, value };
 }
 
+function normalizeStopParam(rawParam) {
+  const enabled = Boolean(rawParam && typeof rawParam === 'object' ? rawParam.enabled : false);
+  const rawVal = rawParam && typeof rawParam === 'object' ? rawParam.value : [];
+  let list = [];
+  if (Array.isArray(rawVal)) {
+    list = rawVal.map((item) => String(item ?? '')).filter((s) => s.trim().length > 0);
+  } else if (typeof rawVal === 'string') {
+    list = rawVal.split(/\r?\n/).filter((s) => s.trim().length > 0);
+  }
+  return { enabled, value: list };
+}
+
 /** Liefert eine frische Kopie der Standard-Einstellungswerte (ohne id/name). */
 export function createDefaultSettingsValues() {
   return {
@@ -43,11 +55,16 @@ export function createDefaultSettingsValues() {
     topP: { enabled: false, value: 0.9 },
     topK: { enabled: false, value: 40 },
     minP: { enabled: false, value: 0.05 },
+    repeatPenalty: { enabled: false, value: 1.1 },
+    repeatLastN: { enabled: false, value: 64 },
     presencePenalty: { enabled: false, value: 0 },
+    frequencyPenalty: { enabled: false, value: 0 },
+    seed: { enabled: false, value: 0 },
     maxTokens: { enabled: false, value: 0 },
     numCtx: { enabled: false, value: 2048 },
     numKeep: { enabled: false, value: 0 },
     draftNumPredict: { enabled: false, value: 0 },
+    stop: { enabled: false, value: [] },
     systemPrompt: '',
     keepAlive: true,
     keepAliveDuration: '5m',
@@ -74,11 +91,16 @@ export function normalizeSettingsProfile(raw) {
     topP: normalizeParam(raw.topP, 0.9, { min: 0, max: 1 }),
     topK: normalizeParam(raw.topK, 40, { integer: true, min: 0 }),
     minP: normalizeParam(raw.minP, 0.05, { min: 0, max: 1 }),
+    repeatPenalty: normalizeParam(raw.repeatPenalty, 1.1, { min: 0, max: 2 }),
+    repeatLastN: normalizeParam(raw.repeatLastN, 64, { integer: true, min: -1 }),
     presencePenalty: normalizeParam(raw.presencePenalty, 0, { min: -2, max: 2 }),
+    frequencyPenalty: normalizeParam(raw.frequencyPenalty, 0, { min: -2, max: 2 }),
+    seed: normalizeParam(raw.seed, 0, { integer: true, min: 0 }),
     maxTokens: normalizeParam(raw.maxTokens, 0, { integer: true, min: 0 }),
     numCtx: numCtxParam,
     numKeep: normalizeParam(raw.numKeep, 0, { integer: true, min: 0 }),
     draftNumPredict: normalizeParam(raw.draftNumPredict, 0, { integer: true, min: 0 }),
+    stop: normalizeStopParam(raw.stop),
     systemPrompt: typeof raw.systemPrompt === 'string' ? raw.systemPrompt : '',
     keepAlive: raw.keepAlive !== false,
     keepAliveDuration,

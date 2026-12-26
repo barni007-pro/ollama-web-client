@@ -116,6 +116,17 @@ const els = {
   connectionStatus: $('connection-status'),
   modelSelect: $('model-select'),
   modelInfo: $('model-info'),
+  modelInfoBtn: $('model-info-btn'),
+  modelInfoDialog: $('model-info-dialog'),
+  modelInfoCloseBtn: $('model-info-close-btn'),
+  modelInfoDialogModel: $('model-info-dialog-model'),
+  modelInfoRefreshBtn: $('model-info-refresh-btn'),
+  modelInfoStatus: $('model-info-status'),
+  modelInfoJsonSection: $('model-info-json-section'),
+  modelInfoJsonTree: $('model-info-json-tree'),
+  modelInfoExpandAllBtn: $('model-info-expand-all-btn'),
+  modelInfoCollapseAllBtn: $('model-info-collapse-all-btn'),
+  modelInfoCopyBtn: $('model-info-copy-btn'),
   capabilitiesChips: $('capabilities-chips'),
   settingsSelect: $('settings-select'),
   settingsPreview: $('settings-preview'),
@@ -207,6 +218,8 @@ function formatBytes(bytes) {
 
 let connectionStatusState = { kind: 'offline', version: '', error: '' };
 let lastModelDetails = null;
+let modelInfoDialogData = null;
+let modelInfoRequestId = 0;
 
 function renderConnectionStatus() {
   const { kind, version, error } = connectionStatusState;
@@ -941,6 +954,7 @@ function resetSpeechControls() {
 
 function updateModelInfo() {
   const model = state.models.find((m) => m.name === state.currentModel);
+  if (els.modelInfoBtn) els.modelInfoBtn.disabled = !model;
   if (!model) {
     els.modelInfo.textContent = '';
     els.capabilitiesChips.innerHTML = '';
@@ -1211,11 +1225,18 @@ function buildOptions() {
   if (s.topP.enabled) options.top_p = s.topP.value;
   if (s.topK.enabled) options.top_k = s.topK.value;
   if (s.minP?.enabled) options.min_p = s.minP.value;
+  if (s.repeatPenalty?.enabled) options.repeat_penalty = s.repeatPenalty.value;
+  if (s.repeatLastN?.enabled) options.repeat_last_n = s.repeatLastN.value;
   if (s.presencePenalty?.enabled) options.presence_penalty = s.presencePenalty.value;
+  if (s.frequencyPenalty?.enabled) options.frequency_penalty = s.frequencyPenalty.value;
+  if (s.seed?.enabled) options.seed = s.seed.value;
   if (s.numCtx.enabled) options.num_ctx = s.numCtx.value;
   if (s.numKeep.enabled) options.num_keep = s.numKeep.value;
   if (s.maxTokens.enabled) options.num_predict = s.maxTokens.value;
   if (s.draftNumPredict.enabled) options.draft_num_predict = s.draftNumPredict.value;
+  if (s.stop?.enabled && Array.isArray(s.stop.value) && s.stop.value.length > 0) {
+    options.stop = s.stop.value;
+  }
   return options;
 }
 
@@ -1255,7 +1276,7 @@ function buildSystemPromptWithToolHints(basePrompt, activeTools) {
   const workspaceRoot = getCodingWorkspaceRoot();
   if (hasCodingTools && workspaceRoot) {
     parts.push(
-      `Aktives Projektverzeichnis (Workspace): ${workspaceRoot}. Alle coding_*-Tools arbeiten relativ zu diesem Verzeichnis und sind darauf beschränkt.`,
+      `Active project directory (workspace): ${workspaceRoot}. All coding_* tools operate relative to this directory and are restricted to it.`,
     );
   }
   return parts.join('\n\n');
@@ -2134,6 +2155,9 @@ function applyLanguageUi() {
   if (els.processesDialog.open) {
     refreshProcesses();
   }
+  if (els.modelInfoDialog?.open && modelInfoDialogData) {
+    renderModelInfoDialogContent(modelInfoDialogData.name, modelInfoDialogData.info);
+  }
   updateToolsButtonLabel();
   toolManagerController?.refreshTranslations();
   serverManagerController?.refreshTranslations();
@@ -2405,6 +2429,239 @@ els.processesBtn.addEventListener('click', openProcessesDialog);
 els.processesRefreshBtn.addEventListener('click', refreshProcesses);
 els.processesCloseBtn.addEventListener('click', () => els.processesDialog.close());
 els.processesDialog.addEventListener('close', stopProcessesPolling);
+
+// ---------- Modell-Informationen (/api/show) ----------
+function createJsonKeySpan(key) {
+  const keySpan = document.createElement('span');
+  keySpan.className = 'json-key';
+  keySpan.textContent = `"${key}"`;
+  const colon = document.createElement('span');
+  colon.className = 'json-punct';
+  colon.textContent = ': ';
+  const frag = document.createDocumentFragment();
+  frag.appendChild(keySpan);
+  frag.appendChild(colon);
+  return frag;
+}
+
+function createJsonTreeNode(key, value, depth = 0) {
+  const isRoot = key === null;
+
+  // Null / Primitive
+  if (value === null || typeof value !== 'object') {
+    if (typeof value === 'string' && (value.length > 140 || value.includes('\n'))) {
+      const details = document.createElement('details');
+      details.className = 'json-node json-node-string';
+
+      const summary = document.createElement('summary');
+      summary.className = 'json-summary';
+      if (!isRoot) summary.appendChild(createJsonKeySpan(key));
+
+      const firstLine = value.replace(/\r\n/g, '\n').split('\n').find((line) => line.trim()) || '';
+      const previewText = firstLine.length > 72 ? `${firstLine.slice(0, 72)}…` : firstLine;
+      const preview = document.createElement('span');
+      preview.className = 'json-string json-string-preview';
+      preview.textContent = `"${previewText}"`;
+      summary.appendChild(preview);
+
+      const meta = document.createElement('span');
+      meta.className = 'json-meta';
+      meta.textContent = ` (${t('modelInfo.charsCount', { count: value.length.toLocaleString(getLocale()) })})`;
+      summary.appendChild(meta);
+
+      const pre = document.createElement('pre');
+      pre.className = 'json-long-string';
+      pre.textContent = value;
+
+      details.appendChild(summary);
+      details.appendChild(pre);
+      return details;
+    }
+
+    const row = document.createElement('div');
+    row.className = 'json-leaf';
+    if (!isRoot) row.appendChild(createJsonKeySpan(key));
+
+    const valSpan = document.createElement('span');
+    if (value === null) {
+      valSpan.className = 'json-null';
+      valSpan.textContent = 'null';
+    } else if (typeof value === 'string') {
+      valSpan.className = 'json-string';
+      valSpan.textContent = JSON.stringify(value);
+    } else if (typeof value === 'number') {
+      valSpan.className = 'json-number';
+      valSpan.textContent = String(value);
+    } else if (typeof value === 'boolean') {
+      valSpan.className = 'json-boolean';
+      valSpan.textContent = String(value);
+    } else {
+      valSpan.className = 'json-null';
+      valSpan.textContent = String(value);
+    }
+    row.appendChild(valSpan);
+    return row;
+  }
+
+  const isArray = Array.isArray(value);
+  const entries = isArray
+    ? value.map((item, idx) => [String(idx), item])
+    : Object.entries(value);
+
+  if (entries.length === 0) {
+    const row = document.createElement('div');
+    row.className = 'json-leaf';
+    if (!isRoot) row.appendChild(createJsonKeySpan(key));
+    const emptySpan = document.createElement('span');
+    emptySpan.className = 'json-punct';
+    emptySpan.textContent = isArray ? '[]' : '{}';
+    row.appendChild(emptySpan);
+    return row;
+  }
+
+  const details = document.createElement('details');
+  details.className = depth === 0 ? 'json-node json-node-root' : 'json-node';
+  if (depth === 0) details.open = true;
+
+  const summary = document.createElement('summary');
+  summary.className = 'json-summary';
+  if (!isRoot) summary.appendChild(createJsonKeySpan(key));
+
+  const openBrace = document.createElement('span');
+  openBrace.className = 'json-punct';
+  openBrace.textContent = isArray ? '[' : '{';
+  summary.appendChild(openBrace);
+
+  const meta = document.createElement('span');
+  meta.className = 'json-meta';
+  meta.textContent = ` ${t(isArray ? 'modelInfo.itemsCount' : 'modelInfo.keysCount', {
+    count: entries.length.toLocaleString(getLocale()),
+  })} `;
+  summary.appendChild(meta);
+
+  const closeBrace = document.createElement('span');
+  closeBrace.className = 'json-punct';
+  closeBrace.textContent = isArray ? ']' : '}';
+  summary.appendChild(closeBrace);
+
+  const children = document.createElement('div');
+  children.className = 'json-children';
+  for (const [childKey, childVal] of entries) {
+    children.appendChild(createJsonTreeNode(childKey, childVal, depth + 1));
+  }
+
+  details.appendChild(summary);
+  details.appendChild(children);
+  return details;
+}
+
+function setModelInfoDialogState({ statusText = '', isError = false, showContent = false }) {
+  if (els.modelInfoStatus) {
+    els.modelInfoStatus.textContent = statusText;
+    els.modelInfoStatus.classList.toggle('model-info-status-error', isError);
+    els.modelInfoStatus.hidden = !statusText;
+  }
+  if (els.modelInfoJsonSection) els.modelInfoJsonSection.hidden = !showContent;
+}
+
+function renderModelInfoDialogContent(modelName, info) {
+  modelInfoDialogData = { name: modelName, info };
+  if (els.modelInfoDialogModel) {
+    els.modelInfoDialogModel.textContent = modelName || '';
+    els.modelInfoDialogModel.hidden = !modelName;
+  }
+
+  if (els.modelInfoJsonTree) {
+    els.modelInfoJsonTree.innerHTML = '';
+    els.modelInfoJsonTree.appendChild(createJsonTreeNode(null, info, 0));
+  }
+
+  setModelInfoDialogState({ showContent: true });
+}
+
+async function loadModelInfoDialogData({ forceRefresh = false } = {}) {
+  const modelName = state.currentModel;
+  if (els.modelInfoDialogModel) {
+    els.modelInfoDialogModel.textContent = modelName || '';
+    els.modelInfoDialogModel.hidden = !modelName;
+  }
+
+  if (!modelName) {
+    modelInfoDialogData = null;
+    setModelInfoDialogState({ statusText: t('modelInfo.noModel') });
+    return;
+  }
+
+  if (!forceRefresh && lastModelDetails && lastModelDetails.name === modelName && lastModelDetails.info) {
+    renderModelInfoDialogContent(modelName, lastModelDetails.info);
+    return;
+  }
+
+  if (!state.client) {
+    modelInfoDialogData = null;
+    setModelInfoDialogState({ statusText: t('modelInfo.notConnected'), isError: true });
+    return;
+  }
+
+  const reqId = ++modelInfoRequestId;
+  setModelInfoDialogState({ statusText: t('modelInfo.loading') });
+  if (els.modelInfoRefreshBtn) els.modelInfoRefreshBtn.disabled = true;
+
+  try {
+    const info = await state.client.showModel(modelName);
+    if (reqId !== modelInfoRequestId || !els.modelInfoDialog?.open || state.currentModel !== modelName) {
+      return;
+    }
+    lastModelDetails = { name: modelName, info };
+    renderModelDetails(info);
+    renderModelInfoDialogContent(modelName, info);
+  } catch (err) {
+    if (reqId !== modelInfoRequestId || !els.modelInfoDialog?.open) return;
+    modelInfoDialogData = null;
+    setModelInfoDialogState({
+      statusText: t('modelInfo.fetchError', { error: err?.message || String(err) }),
+      isError: true,
+    });
+  } finally {
+    if (reqId === modelInfoRequestId && els.modelInfoRefreshBtn) {
+      els.modelInfoRefreshBtn.disabled = false;
+    }
+  }
+}
+
+function openModelInfoDialog() {
+  if (!state.currentModel) {
+    showToast(t('modelInfo.noModel'), 'info');
+    return;
+  }
+  if (!els.modelInfoDialog) return;
+  if (!els.modelInfoDialog.open) {
+    els.modelInfoDialog.showModal();
+  }
+  loadModelInfoDialogData({ forceRefresh: false });
+}
+
+els.modelInfoBtn?.addEventListener('click', openModelInfoDialog);
+els.modelInfoCloseBtn?.addEventListener('click', () => els.modelInfoDialog?.close());
+els.modelInfoRefreshBtn?.addEventListener('click', () => loadModelInfoDialogData({ forceRefresh: true }));
+els.modelInfoExpandAllBtn?.addEventListener('click', () => {
+  els.modelInfoJsonTree?.querySelectorAll('details').forEach((d) => { d.open = true; });
+});
+els.modelInfoCollapseAllBtn?.addEventListener('click', () => {
+  els.modelInfoJsonTree?.querySelectorAll('details').forEach((d) => {
+    d.open = d.classList.contains('json-node-root');
+  });
+});
+els.modelInfoCopyBtn?.addEventListener('click', async () => {
+  if (!modelInfoDialogData?.info) return;
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(modelInfoDialogData.info, null, 2));
+    showToast(t('modelInfo.copiedToast'), 'success');
+  } catch {
+    showToast(t('code.copyFailed'), 'error');
+  }
+});
+
 els.sendBtn.addEventListener('click', sendMessage);
 els.stopBtn.addEventListener('click', stopStreaming);
 

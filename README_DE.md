@@ -17,7 +17,7 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
   - **JSON-Import & -Export**: Exportiere einzelne Server-Profile oder die komplette Serverliste als JSON und importiere/merge sie geräteübergreifend.
   - **Automatische Migration**: Bestehende `ollama_url`- / `ollama_api_key`-Werte im `localStorage` werden automatisch in ein initiales Server-Profil überführt.
 - **Integrierte CORS- & Firmenproxy-Unterstützung**: Beim Betrieb über den lokalen Node.js-Server, den Vite-Dev-Server oder den Docker-Container werden Anfragen an externe und LAN-Ollama-Server automatisch über `/ollama-proxy` geleitet, um CORS- und Mixed-Content-Fehler im Browser zu vermeiden – inkl. Unterstützung für `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` und einen interaktiven **HTTP-407-Proxy-Authentifizierungs**-Dialog (Zugangsdaten werden nur im Sitzungsspeicher gehalten).
-- **Modell-Inspektor**: Zeigt detaillierte Modell-Metadaten (Familie, Parameterzahl, Quantisierung, Kontextlänge) sowie Fähigkeits-Badges (z. B. `vision`, `tools`, `thinking`, `speech`).
+- **Modell-Inspektor & `/api/show`-Dialog**: Zeigt detaillierte Modell-Metadaten (Familie, Parameterzahl, Quantisierung, maximale Kontextlänge) sowie Fähigkeits-Badges (z. B. `vision`, `tools`, `thinking`, `speech`) in der Seitenleiste und bietet einen **Modell-Informationen**-Button, der die komplette `/api/show`-JSON-Antwort als interaktiv aufklappbaren Baum (inkl. Alle auf-/zuklappen, JSON kopieren und Aktualisieren) anzeigt.
 - **Laufende Prozesse (`/api/ps`)**: Live-Ansicht mit 5-Sekunden-Polling zur Überwachung aktuell im Speicher geladener Modelle inkl. Größe, VRAM/CPU-Aufteilung, Kontextfenster und Ablauf-Countdown.
 
 ### 💬 Komfortables Chat-Erlebnis
@@ -29,7 +29,7 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
   - Syntax-Highlighting (`highlight.js`) mit Ein-Klick-Buttons zum **Kopieren** und **Als Datei speichern** an jedem Codeblock.
   - Inline- (`$...$`, `\(...\)`) und Block-LaTeX-Formeln (`$$...$$`, `\[...\]`) gerendert mit **KaTeX**.
 - **Zweisprachige Oberfläche (i18n)**: Nahtloser Wechsel zwischen **Deutsch** und **Englisch** direkt in der Seitenleiste.
-- **Einklappbare Seitenleiste & persistenter Verlauf**: Chat-Verläufe, Server-Profile und Einstellungs-Profile werden automatisch im `localStorage` gespeichert; die App-Version wird direkt in der Seitenleiste angezeigt.
+- **Einklappbare Seitenleiste, persistenter Verlauf & PythonRunner-Status-Chip**: Chat-Verläufe, Server-Profile und Einstellungs-Profile werden automatisch im `localStorage` gespeichert. Im Fußbereich der Seitenleiste erscheinen die App-Version sowie ein Live-**PythonRunner**-Status-Chip (grün/rot), der die Erreichbarkeit von Runner und Python 3 prüft und einen interaktiven Einrichtungs- & Custom-URL-Dialog öffnet.
 
 ### 📎 Multimodale Anhänge & Screenshot-Aufnahme
 - **Bilder (Vision)**: Hänge `PNG`-, `JPEG`-, `GIF`-, `WebP`- oder `BMP`-Bilder für Vision-fähige Ollama-Modelle an.
@@ -60,10 +60,10 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
 - **Zwei Ausführungs-Laufzeiten**:
   - **JavaScript (Web-Worker-Sandbox)**: Läuft isoliert im Browser-Web-Worker (ohne `importScripts`) mit `async/await`-, `fetch()`-Unterstützung und erzwungenen Timeouts.
   - **Python (Lokaler Runner)**: Führt Python-Tools lokal über `/api/tools/python` aus (Parameter in `args` und `sys.argv[1]`, Rückgabe über `stdout`). Auch wenn die Oberfläche über Docker/NAS ausgeliefert wird, fällt der Client automatisch auf einen lokalen Runner unter `http://127.0.0.1:4173/api/tools/python` zurück.
-- **Mitgelieferte Standard-Tools**:
+- **Mitgelieferte Standard-Tools** *(englische Schemas & System-Prompt-Hinweise für zuverlässigeres LLM-Tool-Calling)*:
   - `get_current_time` – Aktuelles Datum, Uhrzeit, Wochentag und IANA-Zeitzone.
   - `calculate` – Sicherer Auswerter für mathematische Ausdrücke.
-  - `web_search_google_jina` – Web- & Nachrichtensuche (unterstützt optionale Serper.dev- oder Jina-Search-API-Keys, mit Wikipedia/Wikinews-Fallback).
+  - `web_search_serper_jina` – Web- & Nachrichtensuche (unterstützt optionale Serper.dev- oder Jina-Search-API-Keys, mit Wikipedia/Wikinews-Fallback).
   - `read_webpage` – Lädt Webseiten und wandelt sie in sauberes Markdown/Text um (über Jina Reader, optionalen Proxy oder direkten Fetch).
   - `wikipedia` – Sucht und lädt Wikipedia-Artikel in mehreren Sprachen.
   - `graphhopper` – Routenplanung, Mehrstopp-Routenoptimierung (VRP) und Geocoding über GraphHopper (mit optionalem OSM-Nominatim-Fallback).
@@ -78,7 +78,7 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
     - `coding_copy_path` *(Bestätigung aktiv)* – Kopiert Dateien und Ordner rekursiv innerhalb des Workspaces.
     - `coding_delete_path` *(Bestätigung aktiv)* – Löscht Dateien oder Ordner mit Schutz gegen Root-/Home-/CWD-Löschung.
     - `coding_run_powershell` *(Bestätigung aktiv)* – Führt PowerShell-Kommandos im Workspace mit UTF-8-Ausgabe, Timeout, Exit-Code und Output-Begrenzung aus.
-  - Alle Tool-Definitionen sowie das Katalog-Manifest (`index.json`) liegen im Verzeichnis [`tools/`](tools/) (inkl. `web_search.json` für Tavily / SearXNG / Tagesschau sowie das Sammel-Bundle `coding_tools_bundle.json`).
+  - Alle Tool-Definitionen sowie das Katalog-Manifest (`index.json`) liegen im Verzeichnis [`tools/`](tools/) (inkl. `web_search_tavily_searxng.json` für Tavily / SearXNG / Tagesschau sowie das Sammel-Bundle `coding_tools_bundle.json`).
 
 ### 💾 Speichern, Laden & Exportieren
 - **Chat speichern & laden (JSON)**: Speichere vollständige Chat-Verläufe (Nachrichten, Anhänge und Modell-Metadaten) als JSON und lade sie später zum Weiterführen – ohne dein aktives Einstellungs-Profil zu überschreiben.
@@ -86,9 +86,9 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
 - **Export als PDF**: Erzeugt gestochen scharfe, durchsuchbare Vektor-PDFs über den Browser-Druckdialog – inkl. KaTeX-Formeln, Codeblöcken mit Syntax-Highlighting, Tabellen, Thinking-Blöcken und angehängten Bildern.
 
 ### ⚙️ Einstellungs-Manager, Feineinstellungen & Debugging
-- **Einstellungs-Manager & Multi-Einstellungs-Profile**: Erstelle, bearbeite, lösche und verwalte mehrere benannte Parameter-Profile (z. B. *Standard*, *Coding*, *Kreativ*) – genau wie bei den Servern.
-  - **Schnellwechsel**: Wähle das aktive Einstellungs-Profil direkt über das Dropdown in der Seitenleiste mit Live-Zusammenfassung der aktiven Parameter und **Verwalten**-Button.
-  - **Einzeln zuschaltbare Ollama-Parameter**: Aktiviere gezielt nur die Parameter, die überschrieben werden sollen (`temperature`, `top_p`, `top_k`, `num_ctx` von `512` bis `2M` mit feinen Zwischenschritten, `num_keep`, `num_predict`, `draft_num_predict`), eigener **System-Prompt**, **`keep_alive`** (`0` zum sofortigen Entladen, Vorgaben von `1m` bis `24h`, `-1` für unbegrenzt oder eigene Zeitangabe) sowie maximale Tool-Aufrufe.
+- **Einstellungs-Manager & Multi-Einstellungs-Profile**: Erstelle, bearbeite, **dupliziere**, lösche und verwalte mehrere benannte Parameter-Profile (z. B. *Standard*, *Coding*, *Kreativ*) – genau wie bei den Servern.
+  - **Schnellwechsel**: Wähle das aktive Einstellungs-Profil direkt über das Dropdown in der Seitenleiste mit mehrzeiliger Parameter-Übersicht (vollständige Parameternamen) und **Verwalten**-Button.
+  - **Einzeln zuschaltbare Ollama-Parameter**: Aktiviere gezielt nur die Parameter, die überschrieben werden sollen – mit Schiebereglern für begrenzte Wertebereiche und interaktiven `?`-Tooltip-Hilfen an jedem Parameter: `temperature`, `top_p`, `top_k`, `min_p`, `repeat_penalty`, `repeat_last_n`, `presence_penalty`, `frequency_penalty`, `seed`, `num_ctx` (von `512` bis `2M` mit feinen Zwischenschritten), `num_keep`, `num_predict`, `draft_num_predict`, `stop`-Sequenzen, eigener **System-Prompt**, **`keep_alive`** (`0` zum sofortigen Entladen, Vorgaben von `1m` bis `24h`, `-1` für unbegrenzt oder eigene Zeitangabe) sowie maximale Tool-Aufrufe.
   - **JSON-Import & -Export**: Exportiere einzelne Einstellungs-Profile oder alle Profile gesammelt als JSON und importiere/merge sie geräteübergreifend.
   - **Automatische Migration**: Bisherige Einzel-Einstellungen im `localStorage` werden automatisch in ein initiales Profil `Standard` übernommen.
 - **Debug-Modus & Debug-Fenster**: Protokolliere rohe Ollama-API-Anfragen, Antworten und Fehler und inspiziere sie in einem eigenen Debug-Fenster.
@@ -278,10 +278,7 @@ docker compose up -d --build
        [System.Environment]::SetEnvironmentVariable("PYTHON_RUNNER_ALLOWED_ORIGINS", "https://ollama.example.de", "User")
        ```
        *(Mehrere Domains kommagetrennt angeben; danach den Runner neu starten. `*` erlaubt alle Origins, wird aus Sicherheitsgründen aber nicht empfohlen.)*
-   - Eine abweichende Runner-URL lässt sich bei Bedarf in der Browser-Konsole festlegen über:
-     ```js
-     localStorage.setItem('ollama_python_runner_url', 'http://127.0.0.1:4173');
-     ```
+   - Eine abweichende Runner-URL lässt sich auch direkt über den **PythonRunner**-Status-Chip im Fußbereich der Seitenleiste konfigurieren oder zurücksetzen (gespeichert im `localStorage` unter `ollama_python_runner_url`).
 
 ---
 
@@ -315,6 +312,8 @@ docker compose up -d --build
 │   ├── manifest.webmanifest     # PWA-Manifest
 │   ├── sw.js                    # Service Worker (Network-First)
 │   └── icons/                   # App-Icons (SVG, PNG, ICO)
+├── scripts/
+│   └── sync-tools.mjs           # Synchronisiert tools/index.json & coding_tools_bundle.json aus tools/*.json
 ├── src/
 │   ├── main.js                  # App-Zustand, Chat-Schleife, Tool-Calling & UI-Logik
 │   ├── ollama.js                # Ollama-REST-API-Client mit Streaming- & /v1/audio/speech-Unterstützung

@@ -17,7 +17,7 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
   - **JSON Import & Export**: Export single server profiles or your entire server list as JSON and import/merge them across devices.
   - **Automatic Migration**: Existing `ollama_url` / `ollama_api_key` settings in `localStorage` are automatically migrated into an initial server profile.
 - **Built-in CORS & Corporate Proxy Support**: When running via the local Node.js server, Vite dev server, or Docker container, requests to external and LAN Ollama servers are automatically routed through `/ollama-proxy` to avoid browser CORS and mixed-content errors, with full support for `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, and an interactive **HTTP 407 Proxy Authentication** dialog (credentials are stored in session memory only).
-- **Model Inspector**: Displays detailed model metadata (family, parameter count, quantization, context length) and capability badges (e.g., `vision`, `tools`, `thinking`, `speech`).
+- **Model Inspector & `/api/show` Dialog**: Displays detailed model metadata (family, parameter count, quantization, maximum context length) and capability badges (e.g., `vision`, `tools`, `thinking`, `speech`) in the sidebar, plus a dedicated **Model Information** button that opens the full `/api/show` JSON response in an interactive, collapsible tree viewer (with expand/collapse all, copy JSON, and live refresh).
 - **Running Processes Monitor (`/api/ps`)**: Live modal polling every 5 seconds to monitor models currently loaded in memory, including size, VRAM/CPU processor split, context window, and expiration countdown.
 
 ### 💬 Rich Chat Experience
@@ -29,7 +29,7 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
   - Syntax highlighting (`highlight.js`) with one-click **Copy** and **Download as File** buttons on every code block.
   - Inline (`$...$`, `\(...\)`) and block (`$$...$$`, `\[...\]`) LaTeX math rendering powered by **KaTeX**.
 - **Bilingual UI (i18n)**: Switch seamlessly between **English** and **German** directly from the sidebar.
-- **Collapsible Sidebar & Persistent History**: Conversations, server profiles, and settings profiles are automatically saved in `localStorage`, with the app version displayed directly in the sidebar.
+- **Collapsible Sidebar, Persistent History & PythonRunner Status Chip**: Conversations, server profiles, and settings profiles are automatically saved in `localStorage`. The sidebar footer displays the app version alongside a live **PythonRunner** status chip (green/red) that checks local runner and Python 3 availability and opens an interactive setup & custom runner URL dialog.
 
 ### 📎 Multimodal Attachments & Screenshot Capture
 - **Images (Vision)**: Attach `PNG`, `JPEG`, `GIF`, `WebP`, or `BMP` images for vision-capable Ollama models.
@@ -60,10 +60,10 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
 - **Dual Execution Runtimes**:
   - **JavaScript (Web Worker Sandbox)**: Runs isolated in a browser Web Worker (`importScripts` disabled) with `async/await` and `fetch()` support and enforced timeouts.
   - **Python (Local Runner)**: Executes Python tools locally via `/api/tools/python` (receives parameters in `args` and `sys.argv[1]`, returns `stdout`). Even when the UI is served from Docker/NAS, it automatically falls back to a local client runner at `http://127.0.0.1:4173/api/tools/python`.
-- **Built-in Default Tools**:
+- **Built-in Default Tools** *(English schemas & system prompt hints for reliable LLM tool calling)*:
   - `get_current_time` – Current date, time, weekday, and IANA timezone.
   - `calculate` – Safe mathematical expression evaluator.
-  - `web_search_google_jina` – Web & news search (supports optional Serper.dev or Jina Search API keys, with Wikipedia/Wikinews fallback).
+  - `web_search_serper_jina` – Web & news search (supports optional Serper.dev or Jina Search API keys, with Wikipedia/Wikinews fallback).
   - `read_webpage` – Fetches and converts web pages into clean Markdown/text (via Jina Reader, optional custom proxy, or direct fetch).
   - `wikipedia` – Searches and retrieves Wikipedia articles in multiple languages.
   - `graphhopper` – Route planning, multi-stop route optimization (VRP), and geocoding via GraphHopper (with optional OSM Nominatim fallback).
@@ -78,7 +78,7 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
     - `coding_copy_path` *(confirmation enabled)* – Copies files and directories recursively within the workspace.
     - `coding_delete_path` *(confirmation enabled)* – Deletes files or folders with guards against root/home/CWD deletion.
     - `coding_run_powershell` *(confirmation enabled)* – Runs PowerShell commands in the workspace with UTF-8 output, timeout, exit code, and output truncation.
-  - All tool definitions and the catalog manifest (`index.json`) live in [`tools/`](tools/) (including `web_search.json` for Tavily / SearXNG / Tagesschau and the combined `coding_tools_bundle.json`).
+  - All tool definitions and the catalog manifest (`index.json`) live in [`tools/`](tools/) (including `web_search_tavily_searxng.json` for Tavily / SearXNG / Tagesschau and the combined `coding_tools_bundle.json`).
 
 ### 💾 Save, Load & Export
 - **Save & Load Chat (JSON)**: Save complete chat histories (messages, attachments, and model metadata) as JSON and reload them later to resume conversations without overwriting your active settings profile.
@@ -86,9 +86,9 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
 - **Export as PDF**: Generates sharp, searchable vector PDFs via the browser's print dialog—preserving KaTeX formulas, syntax-highlighted code blocks, tables, thinking blocks, and attached images.
 
 ### ⚙️ Settings Manager, Fine-Grained Parameters & Debugging
-- **Settings Manager & Multi-Settings Profiles**: Create, edit, delete, and organize multiple named parameter presets (e.g., *Standard*, *Coding*, *Creative*)—managed just like servers.
-  - **Quick Switcher**: Switch active settings profiles directly from a sidebar dropdown with a live parameter summary preview and a **Manage** button.
-  - **Individually Toggleable Ollama Parameters**: Enable only the parameters you want to override (`temperature`, `top_p`, `top_k`, `num_ctx` from `512` up to `2M` with fine-grained steps, `num_keep`, `num_predict`, `draft_num_predict`), custom **System Prompt**, **`keep_alive`** (`0` to unload immediately, presets from `1m` to `24h`, `-1` for unlimited, or custom durations), and maximum tool-calling iterations.
+- **Settings Manager & Multi-Settings Profiles**: Create, edit, **duplicate**, delete, and organize multiple named parameter presets (e.g., *Standard*, *Coding*, *Creative*)—managed just like servers.
+  - **Quick Switcher**: Switch active settings profiles directly from a sidebar dropdown with a multi-line full parameter name summary preview and a **Manage** button.
+  - **Individually Toggleable Ollama Parameters**: Enable only the parameters you want to override—with range sliders for bounded values and interactive `?` help tooltips on every field: `temperature`, `top_p`, `top_k`, `min_p`, `repeat_penalty`, `repeat_last_n`, `presence_penalty`, `frequency_penalty`, `seed`, `num_ctx` (from `512` up to `2M` with fine-grained steps), `num_keep`, `num_predict`, `draft_num_predict`, `stop` sequences, custom **System Prompt**, **`keep_alive`** (`0` to unload immediately, presets from `1m` to `24h`, `-1` for unlimited, or custom durations), and maximum tool-calling iterations.
   - **JSON Import & Export**: Export individual settings profiles or all profiles at once as JSON and import/merge them across devices.
   - **Automatic Migration**: Existing single settings in `localStorage` are automatically migrated into an initial `Standard` profile.
 - **Debug Mode & Console**: Toggle debug logging and inspect raw Ollama API requests, responses, and errors in a dedicated Debug Window.
@@ -278,10 +278,7 @@ docker compose up -d --build
        [System.Environment]::SetEnvironmentVariable("PYTHON_RUNNER_ALLOWED_ORIGINS", "https://ollama.example.de", "User")
        ```
        *(Use comma-separated values for multiple domains, then restart the runner. `*` allows all origins, but is not recommended for security reasons.)*
-   - You can also configure a custom runner URL in the browser console via:
-     ```js
-     localStorage.setItem('ollama_python_runner_url', 'http://127.0.0.1:4173');
-     ```
+   - You can also configure or reset a custom runner URL directly via the **PythonRunner** status chip in the sidebar footer (stored in `localStorage` under `ollama_python_runner_url`).
 
 ---
 
@@ -315,6 +312,8 @@ docker compose up -d --build
 │   ├── manifest.webmanifest     # PWA manifest
 │   ├── sw.js                    # Service Worker (Network-First)
 │   └── icons/                   # App icons (SVG, PNG, ICO)
+├── scripts/
+│   └── sync-tools.mjs           # Syncs tools/index.json & coding_tools_bundle.json from tools/*.json
 ├── src/
 │   ├── main.js                  # Core app state, chat loop, tool calling & UI logic
 │   ├── ollama.js                # Ollama REST API client with streaming & /v1/audio/speech support

@@ -12,8 +12,8 @@
   <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="/icons/icon-192.png" />
-  <script type="module" crossorigin src="/assets/index-DkUw3qJz.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-BR5lXhIy.css">
+  <script type="module" crossorigin src="/assets/index-BXVPJ4ik.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-R40FUn6U.css">
 </head>
 <body>
   <div class="app" id="app">
@@ -52,6 +52,13 @@
         <div class="section-title-row">
           <label for="model-select" data-i18n="sidebar.model">Modell</label>
           <div class="section-title-actions">
+            <button type="button" id="model-info-btn" class="btn btn-ghost sidebar-icon-btn" data-tooltip="Modell-Informationen (/api/show)" aria-label="Modell-Informationen (/api/show)" data-i18n-tooltip="sidebar.modelInfoTitle" data-i18n-aria-label="sidebar.modelInfoTitle" disabled>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"/>
+                <path d="M12 16v-4"/>
+                <path d="M12 8h.01"/>
+              </svg>
+            </button>
             <button type="button" id="refresh-models-btn" class="btn btn-ghost sidebar-icon-btn" data-tooltip="Modelle neu laden" aria-label="Modelle neu laden" data-i18n-tooltip="sidebar.refreshModelsTitle" data-i18n-aria-label="sidebar.refreshModelsTitle">
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
@@ -89,7 +96,7 @@
         <select id="settings-select" class="settings-select">
           <option value="" data-i18n="sidebar.noSettingsOption">-- Keine Einstellungen konfiguriert --</option>
         </select>
-        <div id="settings-preview" class="server-url-preview"></div>
+        <div id="settings-preview" class="settings-preview"></div>
       </div>
 
       <div class="sidebar-section">
@@ -191,7 +198,7 @@
         </div>
         <div class="sidebar-app-version">
           <span class="sidebar-app-version-text">
-            <span data-i18n="settings.appVersion">App-Version</span>: <span id="app-version-value">1.8.2</span>
+            <span data-i18n="settings.appVersion">App-Version</span>: <span id="app-version-value">1.9.0</span>
           </span>
           <button
             type="button"
@@ -305,9 +312,8 @@
                  accept=".txt,.md,.xml,.json,.csv,.log,.yml,.yaml,.html,.css,.js,.ts,.py,.sql,.pdf,image/png,image/jpeg,image/gif,image/webp,image/bmp" />
           <textarea id="prompt-input" rows="1" placeholder="Nachricht eingeben… (Enter = senden, Shift+Enter = neue Zeile)" data-i18n-placeholder="composer.promptPlaceholder"></textarea>
           <button type="button" id="send-btn" class="btn btn-primary composer-icon-btn" title="Senden" aria-label="Senden" data-i18n-title="composer.sendTitle" data-i18n-aria-label="composer.sendAria">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="m22 2-7 20-4-9-9-4Z"/>
-              <path d="M22 2 11 13"/>
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M13.8 8.6 17.25 12.05 A1.8 1.8 0 0 0 19.8 9.5 L13.3 3 A1.8 1.8 0 0 0 10.7 3 L4.2 9.5 A1.8 1.8 0 0 0 6.75 12.05 L10.2 8.6 V19.7 A1.8 1.8 0 0 0 13.8 19.7 Z"/>
             </svg>
           </button>
           <button type="button" id="stop-btn" class="btn btn-danger composer-icon-btn" title="Stoppen" aria-label="Stoppen" data-i18n-title="composer.stopTitle" data-i18n-aria-label="composer.stopAria" hidden>
@@ -376,7 +382,8 @@
             </label>
             <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipTopP" data-tooltip="Nucleus Sampling (0–1): Berücksichtigt nur die wahrscheinlichsten Token, deren kumulierte Wahrscheinlichkeit diesen Wert erreicht. Kleinere Werte machen Antworten fokussierter, höhere vielfältiger." aria-label="Hilfe: top_p">?</button>
           </div>
-          <input type="number" id="setting-top-p" min="0" max="1" step="0.05" value="0.9" disabled />
+          <input type="range" id="setting-top-p" min="0" max="1" step="0.01" value="0.9" disabled />
+          <span id="top-p-value" class="range-value">0.9</span>
         </div>
 
         <div class="param-row">
@@ -398,7 +405,31 @@
             </label>
             <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipMinP" data-tooltip="Mindestwahrscheinlichkeit (0–1) relativ zum wahrscheinlichsten Token (Alternative zu top_p). Beispiel: Bei 0.05 und Top-Token 0.8 werden nur Token ab 0.04 berücksichtigt. 0 deaktiviert den Filter." aria-label="Hilfe: min_p">?</button>
           </div>
-          <input type="number" id="setting-min-p" min="0" max="1" step="0.01" value="0.05" disabled />
+          <input type="range" id="setting-min-p" min="0" max="1" step="0.01" value="0.05" disabled />
+          <span id="min-p-value" class="range-value">0.05</span>
+        </div>
+
+        <div class="param-row">
+          <div class="param-label-group">
+            <label class="checkbox-row">
+              <input type="checkbox" id="enable-repeat-penalty" />
+              <span>repeat_penalty</span>
+            </label>
+            <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipRepeatPenalty" data-tooltip="Bestraft sich wiederholende Token und Phrasen (0–2). 1.0 deaktiviert die Strafe, höhere Werte (z. B. 1.1–1.3) verringern Wiederholungen." aria-label="Hilfe: repeat_penalty">?</button>
+          </div>
+          <input type="range" id="setting-repeat-penalty" min="0" max="2" step="0.05" value="1.1" disabled />
+          <span id="repeat-penalty-value" class="range-value">1.1</span>
+        </div>
+
+        <div class="param-row">
+          <div class="param-label-group">
+            <label class="checkbox-row">
+              <input type="checkbox" id="enable-repeat-last-n" />
+              <span>repeat_last_n</span>
+            </label>
+            <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipRepeatLastN" data-tooltip="Anzahl der letzten Token, die für repeat_penalty berücksichtigt werden. 0 deaktiviert den Rückblick, -1 nutzt das gesamte Kontextfenster (num_ctx), Standard: 64." aria-label="Hilfe: repeat_last_n">?</button>
+          </div>
+          <input type="number" id="setting-repeat-last-n" min="-1" step="1" value="64" disabled />
         </div>
 
         <div class="param-row">
@@ -409,7 +440,31 @@
             </label>
             <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipPresencePenalty" data-tooltip="Bestraft Token, die bereits im bisherigen Text vorgekommen sind (-2 bis 2). Positive Werte (z. B. 0.5–1.5) fördern neue Themen und verringern Wiederholungen; 0 entspricht keiner Anpassung." aria-label="Hilfe: presence_penalty">?</button>
           </div>
-          <input type="number" id="setting-presence-penalty" min="-2" max="2" step="0.1" value="0" disabled />
+          <input type="range" id="setting-presence-penalty" min="-2" max="2" step="0.1" value="0" disabled />
+          <span id="presence-penalty-value" class="range-value">0</span>
+        </div>
+
+        <div class="param-row">
+          <div class="param-label-group">
+            <label class="checkbox-row">
+              <input type="checkbox" id="enable-frequency-penalty" />
+              <span>frequency_penalty</span>
+            </label>
+            <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipFrequencyPenalty" data-tooltip="Bestraft Token proportional dazu, wie oft sie bereits im Text vorgekommen sind (-2 bis 2). Positive Werte dämpfen häufig wiederholte Wörter; 0 entspricht keiner Anpassung." aria-label="Hilfe: frequency_penalty">?</button>
+          </div>
+          <input type="range" id="setting-frequency-penalty" min="-2" max="2" step="0.1" value="0" disabled />
+          <span id="frequency-penalty-value" class="range-value">0</span>
+        </div>
+
+        <div class="param-row">
+          <div class="param-label-group">
+            <label class="checkbox-row">
+              <input type="checkbox" id="enable-seed" />
+              <span>seed</span>
+            </label>
+            <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipSeed" data-tooltip="Fester Zufalls-Seed für reproduzierbare Antworten bei identischem Prompt und gleichen Parametern. 0 verwendet bei jeder Anfrage einen zufälligen Seed." aria-label="Hilfe: seed">?</button>
+          </div>
+          <input type="number" id="setting-seed" min="0" step="1" value="0" disabled />
         </div>
 
         <div class="param-row">
@@ -422,7 +477,6 @@
           </div>
           <select id="setting-num-ctx" disabled></select>
         </div>
-        <small class="hint" data-i18n="settings.numCtxHint">num_ctx: Kontextfenster. Höher = mehr Verlauf, braucht mehr RAM/VRAM.</small>
 
         <div class="param-row">
           <div class="param-label-group">
@@ -439,7 +493,7 @@
           <div class="param-label-group">
             <label class="checkbox-row">
               <input type="checkbox" id="enable-max-tokens" />
-              <span data-i18n="settings.maxTokens">num_predict (Max Tokens)</span>
+              <span>num_predict</span>
             </label>
             <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipMaxTokens" data-tooltip="Maximale Anzahl an Token, die das Modell pro Antwort generieren darf. 0 oder deaktiviert nutzt den Modell-Standard (bis zum Stopp-Token)." aria-label="Hilfe: num_predict">?</button>
           </div>
@@ -455,6 +509,17 @@
             <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipDraftNumPredict" data-tooltip="Anzahl der Token, die ein Draft-Modell beim Speculative Decoding pro Schritt voraussagt, um die Generierung zu beschleunigen. Nur relevant, wenn der Server Speculative Decoding nutzt." aria-label="Hilfe: draft_num_predict">?</button>
           </div>
           <input type="number" id="setting-draft-num-predict" min="0" value="0" disabled />
+        </div>
+
+        <div class="param-row param-row-top">
+          <div class="param-label-group">
+            <label class="checkbox-row">
+              <input type="checkbox" id="enable-stop" />
+              <span>stop</span>
+            </label>
+            <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipStop" data-tooltip="Benutzerdefinierte Stopp-Sequenzen (eine pro Zeile). Sobald das Modell eine dieser Zeichenfolgen erzeugt, wird die Ausgabe sofort beendet." aria-label="Hilfe: stop">?</button>
+          </div>
+          <textarea id="setting-stop" rows="2" placeholder="Eine Stopp-Sequenz pro Zeile (z. B. User:)" data-i18n-placeholder="settings.stopPlaceholder" spellcheck="false" disabled></textarea>
         </div>
 
         <div class="tool-field">
@@ -486,7 +551,6 @@
           </select>
           <input type="text" id="setting-keep-alive-custom" placeholder="z. B. 45s, 2h, 300" data-i18n-placeholder="settings.keepAliveCustomPlaceholder" hidden />
         </div>
-        <small class="hint" data-i18n="settings.keepAliveHint">keep_alive: Aus = sofort entladen (0). An = gewählte Haltezeit oder eigene Angabe (z. B. 30s, 2h, 300 Sek.).</small>
 
         <div class="param-row">
           <div class="param-label-group">
@@ -495,7 +559,6 @@
           </div>
           <input type="number" id="setting-max-tool-iterations" min="1" max="100" step="1" value="20" />
         </div>
-        <small class="hint" data-i18n="settings.maxToolIterationsHint">Maximale Anzahl von Tool-Calling-Durchläufen pro Nachricht (Standard: 20).</small>
 
         <div id="settings-editor-error" class="tool-editor-error" hidden></div>
       </div>
@@ -560,6 +623,39 @@
           </tbody>
         </table>
       </div>
+    </div>
+  </dialog>
+
+  <!-- Modell-Informationen (/api/show) -->
+  <dialog id="model-info-dialog" class="model-info-dialog">
+    <button type="button" id="model-info-close-btn" class="dialog-win-close-btn" title="Schließen" aria-label="Schließen" data-i18n-title="dialog.close" data-i18n-aria-label="dialog.close">
+      <svg class="icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+        <path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/>
+      </svg>
+    </button>
+    <div class="model-info-dialog-header">
+      <div class="model-info-title-group">
+        <h2 data-i18n="modelInfo.title">ℹ️ Modell-Informationen</h2>
+        <span id="model-info-dialog-model" class="model-info-model-badge"></span>
+      </div>
+      <div class="model-info-header-actions">
+        <button type="button" id="model-info-refresh-btn" class="btn btn-small btn-ghost" title="Neu von /api/show abrufen" data-i18n="modelInfo.refresh" data-i18n-title="modelInfo.refreshTitle">⟳ Aktualisieren</button>
+      </div>
+    </div>
+    <div class="model-info-dialog-body">
+      <div id="model-info-status" class="model-info-status" hidden></div>
+
+      <section id="model-info-json-section" class="model-info-section model-info-json-section" hidden>
+        <div class="model-info-section-header">
+          <span class="model-info-section-title" data-i18n="modelInfo.jsonLabel">API-Antwort (/api/show)</span>
+          <div class="model-info-json-actions">
+            <button type="button" id="model-info-expand-all-btn" class="btn btn-small btn-ghost" data-i18n="modelInfo.expandAll">Alle aufklappen</button>
+            <button type="button" id="model-info-collapse-all-btn" class="btn btn-small btn-ghost" data-i18n="modelInfo.collapseAll">Alle zuklappen</button>
+            <button type="button" id="model-info-copy-btn" class="btn btn-small btn-ghost" data-i18n="modelInfo.copyJson">JSON kopieren</button>
+          </div>
+        </div>
+        <div id="model-info-json-tree" class="json-tree"></div>
+      </section>
     </div>
   </dialog>
 

@@ -48,22 +48,29 @@ export function formatCtx(n) {
 export function formatSettingsSummary(profile) {
   if (!profile) return '';
   const parts = [];
-  if (profile.temperature?.enabled) parts.push(`temp ${profile.temperature.value}`);
-  if (profile.topP?.enabled) parts.push(`top_p ${profile.topP.value}`);
-  if (profile.topK?.enabled) parts.push(`top_k ${profile.topK.value}`);
-  if (profile.minP?.enabled) parts.push(`min_p ${profile.minP.value}`);
-  if (profile.presencePenalty?.enabled) parts.push(`presence_penalty ${profile.presencePenalty.value}`);
-  if (profile.numCtx?.enabled) parts.push(`ctx ${formatCtx(profile.numCtx.value)}`);
-  if (profile.numKeep?.enabled) parts.push(`keep ${profile.numKeep.value}`);
-  if (profile.maxTokens?.enabled) parts.push(`max ${profile.maxTokens.value}`);
-  if (profile.draftNumPredict?.enabled) parts.push(`draft ${profile.draftNumPredict.value}`);
+  if (profile.temperature?.enabled) parts.push(`temperature\u00a0${profile.temperature.value}`);
+  if (profile.topP?.enabled) parts.push(`top_p\u00a0${profile.topP.value}`);
+  if (profile.topK?.enabled) parts.push(`top_k\u00a0${profile.topK.value}`);
+  if (profile.minP?.enabled) parts.push(`min_p\u00a0${profile.minP.value}`);
+  if (profile.repeatPenalty?.enabled) parts.push(`repeat_penalty\u00a0${profile.repeatPenalty.value}`);
+  if (profile.repeatLastN?.enabled) parts.push(`repeat_last_n\u00a0${profile.repeatLastN.value}`);
+  if (profile.presencePenalty?.enabled) parts.push(`presence_penalty\u00a0${profile.presencePenalty.value}`);
+  if (profile.frequencyPenalty?.enabled) parts.push(`frequency_penalty\u00a0${profile.frequencyPenalty.value}`);
+  if (profile.seed?.enabled) parts.push(`seed\u00a0${profile.seed.value}`);
+  if (profile.numCtx?.enabled) parts.push(`num_ctx\u00a0${formatCtx(profile.numCtx.value)}`);
+  if (profile.numKeep?.enabled) parts.push(`num_keep\u00a0${profile.numKeep.value}`);
+  if (profile.maxTokens?.enabled) parts.push(`num_predict\u00a0${profile.maxTokens.value}`);
+  if (profile.draftNumPredict?.enabled) parts.push(`draft_num_predict\u00a0${profile.draftNumPredict.value}`);
+  if (profile.stop?.enabled && Array.isArray(profile.stop.value) && profile.stop.value.length > 0) {
+    parts.push(`stop\u00a0(${profile.stop.value.length})`);
+  }
   if (profile.systemPrompt && profile.systemPrompt.trim()) {
     parts.push(t('settingsManager.summarySystemPrompt'));
   }
   if (!profile.keepAlive) {
-    parts.push('keep_alive 0');
+    parts.push('keep_alive\u00a00');
   } else if (profile.keepAliveDuration && profile.keepAliveDuration !== '5m') {
-    parts.push(`keep_alive ${profile.keepAliveDuration}`);
+    parts.push(`keep_alive\u00a0${profile.keepAliveDuration}`);
   }
   if (parts.length === 0) {
     return t('settingsManager.summaryDefaults');
@@ -105,12 +112,25 @@ export function initSettingsManagerUi({
   const temperatureValue = $('temperature-value');
   const enableTopP = $('enable-top-p');
   const topP = $('setting-top-p');
+  const topPValue = $('top-p-value');
   const enableTopK = $('enable-top-k');
   const topK = $('setting-top-k');
   const enableMinP = $('enable-min-p');
   const minP = $('setting-min-p');
+  const minPValue = $('min-p-value');
+  const enableRepeatPenalty = $('enable-repeat-penalty');
+  const repeatPenalty = $('setting-repeat-penalty');
+  const repeatPenaltyValue = $('repeat-penalty-value');
+  const enableRepeatLastN = $('enable-repeat-last-n');
+  const repeatLastN = $('setting-repeat-last-n');
   const enablePresencePenalty = $('enable-presence-penalty');
   const presencePenalty = $('setting-presence-penalty');
+  const presencePenaltyValue = $('presence-penalty-value');
+  const enableFrequencyPenalty = $('enable-frequency-penalty');
+  const frequencyPenalty = $('setting-frequency-penalty');
+  const frequencyPenaltyValue = $('frequency-penalty-value');
+  const enableSeed = $('enable-seed');
+  const seed = $('setting-seed');
   const enableNumCtx = $('enable-num-ctx');
   const numCtx = $('setting-num-ctx');
   const enableNumKeep = $('enable-num-keep');
@@ -119,6 +139,8 @@ export function initSettingsManagerUi({
   const maxTokens = $('setting-max-tokens');
   const enableDraftNumPredict = $('enable-draft-num-predict');
   const draftNumPredict = $('setting-draft-num-predict');
+  const enableStop = $('enable-stop');
+  const stopInput = $('setting-stop');
   const systemPrompt = $('setting-system-prompt');
   const keepAlive = $('setting-keep-alive');
   const keepAliveDuration = $('setting-keep-alive-duration');
@@ -135,8 +157,40 @@ export function initSettingsManagerUi({
   }
 
   let editingProfileId = null;
+  let editingMode = 'new'; // 'new' | 'edit' | 'duplicate'
   let activeTooltipBtn = null;
   let pinnedTooltipBtn = null;
+
+  function buildDuplicateName(baseName) {
+    const existingNames = new Set(
+      loadSettingsProfiles().map((p) => (p.name || '').trim().toLowerCase()),
+    );
+    const cleanBase = String(baseName || '').trim();
+    const firstCandidate = t('settingsManager.duplicateName', { name: cleanBase });
+    if (!existingNames.has(firstCandidate.toLowerCase())) {
+      return firstCandidate;
+    }
+    let idx = 2;
+    while (idx < 1000) {
+      const candidate = t('settingsManager.duplicateNameIndexed', { name: cleanBase, index: idx });
+      if (!existingNames.has(candidate.toLowerCase())) {
+        return candidate;
+      }
+      idx++;
+    }
+    return firstCandidate;
+  }
+
+  function updateEditorTitle() {
+    if (!editorTitle) return;
+    if (editingMode === 'edit') {
+      editorTitle.textContent = t('settingsManager.editorTitleEdit');
+    } else if (editingMode === 'duplicate') {
+      editorTitle.textContent = t('settingsManager.editorTitleDuplicate');
+    } else {
+      editorTitle.textContent = t('settingsManager.editorTitleNew');
+    }
+  }
 
   function hideParamTooltip() {
     activeTooltipBtn = null;
@@ -194,11 +248,12 @@ export function initSettingsManagerUi({
     if (previousValue) numCtx.value = previousValue;
   }
 
-  function syncParam(checkbox, input, setting) {
+  function syncParam(checkbox, input, setting, valueEl = null) {
     checkbox.checked = !!setting.enabled;
     const value = Number.isFinite(setting.value) ? setting.value : 0;
     input.value = String(value);
     input.disabled = !setting.enabled;
+    if (valueEl) valueEl.textContent = input.value;
   }
 
   function showEditorError(msg) {
@@ -286,6 +341,12 @@ export function initSettingsManagerUi({
       editBtn.textContent = t('settingsManager.edit');
       editBtn.addEventListener('click', () => openEditor(profile));
 
+      const duplicateBtn = document.createElement('button');
+      duplicateBtn.type = 'button';
+      duplicateBtn.className = 'btn btn-small btn-ghost';
+      duplicateBtn.textContent = t('settingsManager.duplicate');
+      duplicateBtn.addEventListener('click', () => openEditor(profile, { duplicate: true }));
+
       const exportBtn = document.createElement('button');
       exportBtn.type = 'button';
       exportBtn.className = 'btn btn-small btn-ghost';
@@ -310,6 +371,7 @@ export function initSettingsManagerUi({
       });
 
       actions.appendChild(editBtn);
+      actions.appendChild(duplicateBtn);
       actions.appendChild(exportBtn);
       actions.appendChild(delBtn);
 
@@ -341,25 +403,37 @@ export function initSettingsManagerUi({
     renderSettingsList();
   }
 
-  function openEditor(profile = null) {
-    editingProfileId = profile ? profile.id : null;
-    editorTitle.textContent = profile
-      ? t('settingsManager.editorTitleEdit')
-      : t('settingsManager.editorTitleNew');
+  function openEditor(profile = null, { duplicate = false } = {}) {
+    const isDuplicate = Boolean(profile && duplicate);
+    editingProfileId = profile && !isDuplicate ? profile.id : null;
+    editingMode = isDuplicate ? 'duplicate' : (profile ? 'edit' : 'new');
+    updateEditorTitle();
 
     const src = profile || createDefaultSettingsValues();
 
-    nameInput.value = profile?.name ?? '';
-    syncParam(enableTemperature, temperature, src.temperature);
-    temperatureValue.textContent = String(src.temperature.value);
+    nameInput.value = isDuplicate
+      ? buildDuplicateName(profile.name)
+      : (profile?.name ?? '');
+    syncParam(enableTemperature, temperature, src.temperature, temperatureValue);
 
-    syncParam(enableTopP, topP, src.topP);
+    syncParam(enableTopP, topP, src.topP, topPValue);
     syncParam(enableTopK, topK, src.topK);
-    syncParam(enableMinP, minP, src.minP);
-    syncParam(enablePresencePenalty, presencePenalty, src.presencePenalty);
+    syncParam(enableMinP, minP, src.minP, minPValue);
+    syncParam(enableRepeatPenalty, repeatPenalty, src.repeatPenalty, repeatPenaltyValue);
+    syncParam(enableRepeatLastN, repeatLastN, src.repeatLastN);
+    syncParam(enablePresencePenalty, presencePenalty, src.presencePenalty, presencePenaltyValue);
+    syncParam(enableFrequencyPenalty, frequencyPenalty, src.frequencyPenalty, frequencyPenaltyValue);
+    syncParam(enableSeed, seed, src.seed);
     syncParam(enableNumKeep, numKeep, src.numKeep);
     syncParam(enableMaxTokens, maxTokens, src.maxTokens);
     syncParam(enableDraftNumPredict, draftNumPredict, src.draftNumPredict);
+
+    if (enableStop && stopInput) {
+      const stopSetting = src.stop || { enabled: false, value: [] };
+      enableStop.checked = !!stopSetting.enabled;
+      stopInput.value = Array.isArray(stopSetting.value) ? stopSetting.value.join('\n') : '';
+      stopInput.disabled = !stopSetting.enabled;
+    }
 
     populateNumCtxOptions();
     const ctxValue = NUM_CTX_OPTIONS.includes(src.numCtx.value) ? src.numCtx.value : 2048;
@@ -391,10 +465,17 @@ export function initSettingsManagerUi({
     listView.hidden = true;
     editorForm.hidden = false;
     nameInput.focus();
+    if (isDuplicate) {
+      nameInput.select();
+    }
   }
 
   function handleSave(e) {
     e.preventDefault();
+    const stopValues = (stopInput?.value || '')
+      .split(/\r?\n/)
+      .filter((line) => line.trim().length > 0);
+
     const candidate = {
       id: editingProfileId || generateSettingsId(),
       name: nameInput.value.trim(),
@@ -402,11 +483,16 @@ export function initSettingsManagerUi({
       topP: { enabled: enableTopP.checked, value: safeFloat(topP.value, 0.9) },
       topK: { enabled: enableTopK.checked, value: safeInt(topK.value, 40) },
       minP: { enabled: enableMinP.checked, value: safeFloat(minP.value, 0.05) },
+      repeatPenalty: { enabled: enableRepeatPenalty.checked, value: safeFloat(repeatPenalty.value, 1.1) },
+      repeatLastN: { enabled: enableRepeatLastN.checked, value: safeInt(repeatLastN.value, 64) },
       presencePenalty: { enabled: enablePresencePenalty.checked, value: safeFloat(presencePenalty.value, 0) },
+      frequencyPenalty: { enabled: enableFrequencyPenalty.checked, value: safeFloat(frequencyPenalty.value, 0) },
+      seed: { enabled: enableSeed.checked, value: safeInt(seed.value, 0) },
       maxTokens: { enabled: enableMaxTokens.checked, value: safeInt(maxTokens.value, 0) },
       numCtx: { enabled: enableNumCtx.checked, value: safeInt(numCtx.value, 2048) },
       numKeep: { enabled: enableNumKeep.checked, value: safeInt(numKeep.value, 0) },
       draftNumPredict: { enabled: enableDraftNumPredict.checked, value: safeInt(draftNumPredict.value, 0) },
+      stop: { enabled: Boolean(enableStop?.checked), value: stopValues },
       systemPrompt: systemPrompt.value,
       keepAlive: keepAlive.checked,
       keepAliveDuration: keepAliveDuration.value === 'custom'
@@ -460,20 +546,35 @@ export function initSettingsManagerUi({
   }
 
   // Event-Listener für Parameter-Checkboxen & Slider
-  temperature?.addEventListener('input', () => {
-    temperatureValue.textContent = temperature.value;
-  });
+  const rangeOutputs = [
+    [temperature, temperatureValue],
+    [topP, topPValue],
+    [minP, minPValue],
+    [repeatPenalty, repeatPenaltyValue],
+    [presencePenalty, presencePenaltyValue],
+    [frequencyPenalty, frequencyPenaltyValue],
+  ];
+  for (const [rangeInput, valueEl] of rangeOutputs) {
+    rangeInput?.addEventListener('input', () => {
+      if (valueEl) valueEl.textContent = rangeInput.value;
+    });
+  }
 
   const paramPairs = [
     [enableTemperature, temperature],
     [enableTopP, topP],
     [enableTopK, topK],
     [enableMinP, minP],
+    [enableRepeatPenalty, repeatPenalty],
+    [enableRepeatLastN, repeatLastN],
     [enablePresencePenalty, presencePenalty],
+    [enableFrequencyPenalty, frequencyPenalty],
+    [enableSeed, seed],
     [enableNumCtx, numCtx],
     [enableNumKeep, numKeep],
     [enableMaxTokens, maxTokens],
     [enableDraftNumPredict, draftNumPredict],
+    [enableStop, stopInput],
     [keepAlive, keepAliveDuration],
     [keepAlive, keepAliveCustom],
   ];
@@ -556,9 +657,7 @@ export function initSettingsManagerUi({
       if (!listView.hidden) {
         renderSettingsList();
       } else {
-        editorTitle.textContent = editingProfileId
-          ? t('settingsManager.editorTitleEdit')
-          : t('settingsManager.editorTitleNew');
+        updateEditorTitle();
       }
     },
   };

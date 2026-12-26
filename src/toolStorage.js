@@ -2,7 +2,7 @@
 
 import getCurrentTimeTool from '../tools/get_current_time.json';
 import calculateTool from '../tools/calculate.json';
-import webSearchGoogleJinaTool from '../tools/web_search_google_jina.json';
+import webSearchSerperJinaTool from '../tools/web_search_serper_jina.json';
 import readWebpageTool from '../tools/read_webpage.json';
 import wikipediaTool from '../tools/wikipedia.json';
 import graphhopperTool from '../tools/graphhopper.json';
@@ -67,7 +67,7 @@ export function createDefaultTools() {
   return [
     normalizeTool(getCurrentTimeTool),
     normalizeTool(calculateTool),
-    normalizeTool({ ...webSearchGoogleJinaTool, enabled: true }),
+    normalizeTool({ ...webSearchSerperJinaTool, enabled: true }),
     normalizeTool(readWebpageTool),
     normalizeTool(wikipediaTool),
     normalizeTool(graphhopperTool),

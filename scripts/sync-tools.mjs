@@ -12,8 +12,8 @@ const CATEGORY_MAP = {
   get_current_time: 'utility',
   graphhopper: 'web',
   read_webpage: 'web',
-  web_search: 'web',
-  web_search_google_jina: 'web',
+  web_search_serper_jina: 'web',
+  web_search_tavily_searxng: 'web',
   wikipedia: 'web',
 };
 

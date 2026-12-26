@@ -1,0 +1,37 @@
+{
+  "id": "web_search_v1",
+  "version": 1,
+  "toolVersion": "1.2.0",
+  "enabled": false,
+  "requireConfirmation": false,
+  "runtime": "javascript",
+  "timeoutMs": 60000,
+  "systemHint": "Use the web_search_tavily_searxng tool when asked about current events, news, facts, or up-to-date information from the internet. Formulate precise search queries.",
+  "schema": {
+    "type": "function",
+    "function": {
+      "name": "web_search_tavily_searxng",
+      "description": "Performs a web and news search (supports Tavily, SearXNG, and Wikipedia/Tagesschau as fallback) and returns structured results (type, date, title, URL, snippet).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "The search term or search query."
+          },
+          "max_results": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 8,
+            "default": 3,
+            "description": "Maximum number of results per source (default: 3, max. 8)."
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    }
+  },
+  "script": "// === Configuration ===\n// 1) Tavily Search (works with an API key directly against api.tavily.com,\n//    or without an API key against your own Tavily-compatible proxy endpoint).\nconst USE_TAVILY = true;\nconst TAVILY_API_URL = 'https://api.tavily.com/search';\nconst TAVILY_API_KEY = '';\n// 2) Or a self-hosted SearXNG instance (e.g. 'http://localhost:8080' with JSON & CORS):\nconst SEARXNG_URL = '';\nconst FETCH_TIMEOUT_MS = 15000;\n\nconst fetchWithTimeout = async (url, options = {}, timeoutMs = FETCH_TIMEOUT_MS) => {\n  const ac = new AbortController();\n  const timer = setTimeout(() => ac.abort(), timeoutMs);\n  try {\n    return await fetch(url, { ...options, signal: ac.signal });\n  } finally {\n    clearTimeout(timer);\n  }\n};\n\nconst rawQuery = String(args?.query ?? '').trim();\nif (!rawQuery) {\n  return { error: 'No search query provided.' };\n}\n\nconst maxResults = Math.max(1, Math.min(8, Number(args?.max_results) || 3));\nconst output = [];\nlet lastError = 'No results found.';\n\nconst stripHtml = (html) =>\n  String(html || '')\n    .replace(/<[^>]+>/g, '')\n    .replace(/&quot;/g, '\"')\n    .replace(/&lt;/g, '<')\n    .replace(/&gt;/g, '>')\n    .replace(/&#39;|&apos;/g, \"'\")\n    .replace(/&amp;/g, '&')\n    .trim();\n\n// --- Option A: Tavily Search API (only call official endpoint with an API key) ---\nconst isOfficialTavily = /^https?:\\/\\/api\\.tavily\\.com(\\/|$)/i.test(TAVILY_API_URL);\nif (USE_TAVILY && TAVILY_API_URL && (!isOfficialTavily || TAVILY_API_KEY.trim())) {\n  try {\n    const headers = { 'Content-Type': 'application/json' };\n    const payload = {\n      query: rawQuery,\n      max_results: maxResults * 2,\n      include_answer: true,\n    };\n    if (TAVILY_API_KEY.trim()) {\n      headers.Authorization = `Bearer ${TAVILY_API_KEY.trim()}`;\n      payload.api_key = TAVILY_API_KEY.trim();\n    }\n    const res = await fetchWithTimeout(TAVILY_API_URL, {\n      method: 'POST',\n      headers,\n      body: JSON.stringify(payload),\n    });\n    if (!res.ok) throw new Error('Tavily HTTP ' + res.status);\n    const data = await res.json();\n    if (data.answer) {\n      output.push({ type: 'answer', title: 'Summary', href: '', text: data.answer });\n    }\n    for (const r of (data.results || []).slice(0, maxResults * 2)) {\n      output.push({\n        type: 'web',\n        date: r.published_date || '',\n        title: r.title || '',\n        href: r.url || '',\n        text: r.content || '',\n      });\n    }\n    if (output.length > 0) return { query: rawQuery, count: output.length, results: output };\n  } catch (err) {\n    lastError = 'Tavily: ' + (err?.message || String(err));\n  }\n}\n\n// --- Option B: Custom SearXNG instance (if URL is configured) ---\nif (SEARXNG_URL) {\n  try {\n    const base = SEARXNG_URL.replace(/\\/+$/, '');\n    const url = `${base}/search?q=${encodeURIComponent(rawQuery)}&format=json&language=de-DE`;\n    const res = await fetchWithTimeout(url);\n    if (!res.ok) throw new Error('SearXNG HTTP ' + res.status);\n    const data = await res.json();\n    for (const r of (data.results || []).slice(0, maxResults * 2)) {\n      output.push({\n        type: r.category || 'web',\n        date: r.publishedDate || '',\n        title: r.title || '',\n        href: r.url || '',\n        text: r.content || '',\n      });\n    }\n    if (output.length > 0) return { query: rawQuery, count: output.length, results: output };\n  } catch (err) {\n    lastError = 'SearXNG: ' + (err?.message || String(err));\n  }\n}\n\n// --- Default fallback (no API key required, runs directly in the browser) ---\n// 1. Current news (Tagesschau API DE)\ntry {\n  const newsUrl = `https://www.tagesschau.de/api2u/search/?searchText=${encodeURIComponent(rawQuery)}`;\n  const res = await fetchWithTimeout(newsUrl);\n  if (res.ok) {\n    const data = await res.json();\n    const items = Array.isArray(data.searchResults) ? data.searchResults : [];\n    for (const r of items.slice(0, maxResults)) {\n      output.push({\n        type: 'news',\n        date: r.date || '',\n        title: r.title || '',\n        href: r.shareURL || r.detailsweb || '',\n        text: r.firstSentence || r.topline || '',\n      });\n    }\n  }\n} catch (err) {\n  lastError = 'Tagesschau: ' + (err?.message || String(err));\n}\n\n// 2. Wikipedia search (DE, with EN fallback - always CORS-friendly)\nconst searchWikipedia = async (lang) => {\n  const wikiUrl = `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(rawQuery)}&srlimit=${maxResults}&utf8=1&format=json&origin=*`;\n  const res = await fetchWithTimeout(wikiUrl);\n  if (!res.ok) throw new Error(`Wikipedia (${lang}) HTTP ${res.status}`);\n  const data = await res.json();\n  const hits = data?.query?.search || [];\n  return hits.map((r) => ({\n    type: 'wikipedia',\n    title: r.title || '',\n    href: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(String(r.title || '').replace(/ /g, '_'))}`,\n    text: stripHtml(r.snippet),\n  }));\n};\n\ntry {\n  let wikiResults = await searchWikipedia('de');\n  if (wikiResults.length === 0) {\n    wikiResults = await searchWikipedia('en');\n  }\n  output.push(...wikiResults);\n} catch (err) {\n  lastError = 'Wikipedia: ' + (err?.message || String(err));\n}\n\nif (output.length === 0) {\n  return { error: `No results found. Last error: ${lastError}` };\n}\n\nreturn { query: rawQuery, count: output.length, results: output };"
+}
