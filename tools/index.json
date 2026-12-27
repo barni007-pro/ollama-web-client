@@ -1,7 +1,7 @@
 {
   "format": "ollama-web-client-tool-catalog",
   "version": 1,
-  "updatedAt": "2026-12-26",
+  "updatedAt": "2026-12-27",
   "tools": [
     {
       "id": "default_calculate",
@@ -197,6 +197,20 @@
       "category": "web",
       "description": "Fetches the text content of a webpage (URL) and returns it cleaned as Markdown/plain text.",
       "file": "read_webpage.json",
+      "minAppVersion": "1.6.0"
+    },
+    {
+      "id": "weather_v1",
+      "name": "weather",
+      "version": 1,
+      "toolVersion": "1.0.0",
+      "runtime": "javascript",
+      "enabled": true,
+      "requireConfirmation": false,
+      "timeoutMs": 20000,
+      "category": "web",
+      "description": "Retrieves current weather conditions and 5-day / 3-hour weather forecasts (with daily summaries) for a location via OpenWeatherMap API 2.5.",
+      "file": "weather.json",
       "minAppVersion": "1.6.0"
     },
     {
