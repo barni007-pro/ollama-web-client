@@ -200,6 +200,20 @@
       "minAppVersion": "1.6.0"
     },
     {
+      "id": "run_ssh_v1",
+      "name": "run_ssh",
+      "version": 1,
+      "toolVersion": "1.0.0",
+      "runtime": "python",
+      "enabled": false,
+      "requireConfirmation": true,
+      "timeoutMs": 120000,
+      "category": "utility",
+      "description": "Executes a POSIX shell command on a remote host (Linux/macOS/NAS) via OpenSSH and returns exit code, stdout, and stderr as JSON.",
+      "file": "run_ssh.json",
+      "minAppVersion": "1.6.0"
+    },
+    {
       "id": "weather_v1",
       "name": "weather",
       "version": 1,

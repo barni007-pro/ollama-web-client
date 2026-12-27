@@ -78,7 +78,7 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
     - `coding_copy_path` *(confirmation enabled)* – Copies files and directories recursively within the workspace.
     - `coding_delete_path` *(confirmation enabled)* – Deletes files or folders with guards against root/home/CWD deletion.
     - `coding_run_powershell` *(confirmation enabled)* – Runs PowerShell commands in the workspace with UTF-8 output, timeout, exit code, and output truncation.
-  - All tool definitions and the catalog manifest (`index.json`) live in [`tools/`](tools/) (including optional catalog tools such as `weather.json` for OpenWeatherMap and `web_search_tavily_searxng.json` for Tavily / SearXNG / Tagesschau, as well as the combined `coding_tools_bundle.json`).
+  - All tool definitions and the catalog manifest (`index.json`) live in [`tools/`](tools/) (including optional catalog tools such as `weather.json` for OpenWeatherMap, `run_ssh.json` for remote POSIX SSH commands, and `web_search_tavily_searxng.json` for Tavily / SearXNG / Tagesschau, as well as the combined `coding_tools_bundle.json`).
 
 ### 💾 Save, Load & Export
 - **Save & Load Chat (JSON)**: Save complete chat histories (messages, attachments, and model metadata) as JSON and reload them later to resume conversations without overwriting your active settings profile.
