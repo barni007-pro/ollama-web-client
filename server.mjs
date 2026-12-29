@@ -242,6 +242,8 @@ function shutdownServer() {
   setTimeout(() => process.exit(0), 500).unref();
 }
 
+server.requestTimeout = 0;
+
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE' && AUTO_SHUTDOWN) {
     // Port bereits belegt (lokaler Desktop-Server läuft vermutlich schon) -> sauber beenden

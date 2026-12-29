@@ -6,7 +6,7 @@ import path from 'node:path';
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
 const MIN_TIMEOUT_MS = 100;
-const MAX_TIMEOUT_MS = 120000;
+const MAX_TIMEOUT_MS = 600000;
 const DEFAULT_TIMEOUT_MS = 15000;
 
 const PYTHON_BOOTSTRAP = [
@@ -443,6 +443,9 @@ export async function handlePythonToolRequest(req, res) {
     return;
   }
 
+  if (typeof req.setTimeout === 'function') req.setTimeout(0);
+  if (typeof res.setTimeout === 'function') res.setTimeout(0);
+
   const ac = new AbortController();
   res.on('close', () => {
     if (!res.writableEnded) ac.abort();
@@ -633,6 +636,9 @@ export async function handleFolderPickerRequest(req, res) {
     sendJson(res, 400, { ok: false, error: err.message || 'Ungültige Anfrage.' }, corsHeaders);
     return;
   }
+
+  if (typeof req.setTimeout === 'function') req.setTimeout(0);
+  if (typeof res.setTimeout === 'function') res.setTimeout(0);
 
   const ac = new AbortController();
   res.on('close', () => {

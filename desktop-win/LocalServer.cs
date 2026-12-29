@@ -17,7 +17,7 @@ internal sealed class LocalServer : IDisposable
     private const int DefaultPort = 4179;
     private const int MaxBodyBytes = 2 * 1024 * 1024;
     private const int MinTimeoutMs = 100;
-    private const int MaxTimeoutMs = 120_000;
+    private const int MaxTimeoutMs = 600_000;
     private const int DefaultTimeoutMs = 15_000;
 
     private static readonly string PythonBootstrap = string.Join("\n", new[]

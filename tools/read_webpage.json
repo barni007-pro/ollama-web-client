@@ -1,12 +1,12 @@
 {
   "id": "read_webpage_v1",
   "version": 1,
-  "toolVersion": "1.2.0",
+  "toolVersion": "1.2.1",
   "enabled": true,
   "requireConfirmation": false,
   "runtime": "javascript",
   "timeoutMs": 60000,
-  "systemHint": "Use the read_webpage tool when you need to read or summarize the content of a specific webpage (URL), e.g. from web_search_serper_jina results.",
+  "systemHint": "Use the read_webpage tool when you need to read or summarize the content of a specific webpage (URL), e.g. from web_search results.",
   "schema": {
     "type": "function",
     "function": {

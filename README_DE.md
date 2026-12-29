@@ -39,16 +39,16 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
 - **Integriertes Screenshot- & Zuschneide-Tool**: Erfasse Bildschirm, Fenster oder Tab direkt im Browser (`getDisplayMedia`) und schneide den gewünschten Bereich interaktiv zu – oder übernehme das gesamte Bild.
 
 ### 🛠️ Clientseitiges Tool-Calling, Coding-Assistent & Tool-Manager
-- **Visueller Tool-Manager & Editor**: Erstelle, bearbeite, aktiviere/deaktiviere, importiere, exportiere (JSON) oder setze Tools direkt im Browser zurück.
+- **Visueller Tool-Manager & Editor**: Erstelle, bearbeite, aktiviere/deaktiviere, importiere, exportiere (JSON) oder setze Tools direkt im Browser zurück (alphabetisch sortiert).
   - **Tool-Versionierung (`toolVersion`)**: Jedes Tool besitzt eine SemVer-Version (z. B. `1.0.0`), die als Badge im Tool-Manager angezeigt und im Tool-Editor gepflegt werden kann; lokal bearbeitete Tools werden automatisch markiert (`angepasst`).
   - **Tools direkt aus GitHub laden & aktualisieren (`☁️ GitHub-Katalog`)**: Durchsuche, installiere oder aktualisiere offizielle Tools direkt aus GitHub (`tools/index.json`) heraus im Tool-Manager – ganz ohne komplettes App-Update. Vergleicht automatisch installierte und Online-Versionen, unterstützt **Alle aktualisieren** und **Neu laden**, prüft `minAppVersion`-Kompatibilität, behält den Aktiviert-Status beim Update bei und warnt vor dem Überschreiben lokal angepasster Tools.
   - Visueller **Parameter-Builder** (`string`, `number`, `boolean`, Pflichtfeld-Flag).
   - **Bestätigung vor Ausführung (`requireConfirmation`)**: Optionales Sicherheits-Flag pro Tool (mit `🛡️ Bestätigung`-Badge in der Tool-Liste). Vor der Ausführung im Chat öffnet sich ein Bestätigungs-Dialog mit Tool-Name, Laufzeit, aktivem Workspace, hervorgehobenem Kommando und allen Parametern zum **Ausführen** oder **Ablehnen**.
   - **Sammel-Umschalter im Tool-Manager**: Ein-Klick-Buttons zum gemeinsamen Aktivieren/Deaktivieren aller `coding_*`-Tools sowie aller Tools insgesamt.
   - Optionaler **System-Prompt-Hinweis**, der bei aktivem Tool automatisch angehängt wird.
-  - Code-Editor mit Syntax-Highlighting und konfigurierbarem Ausführungs-Timeout (`100 ms` – `120.000 ms`).
+  - Code-Editor mit Syntax-Highlighting und konfigurierbarem Ausführungs-Timeout (`100 ms` – `600.000 ms`, bis zu 10 Minuten).
   - Integrierter **Sandbox-Tester**, um Tools vor dem Einsatz im Chat mit eigenen JSON-Argumenten zu testen.
-  - Konfigurierbare maximale Anzahl von Tool-Calling-Durchläufen pro Nachricht (Standard: `20`).
+  - Konfigurierbare maximale Anzahl von Tool-Calling-Durchläufen pro Nachricht (`1` – `200`, Standard: `20`).
 
 | Tool-Manager & GitHub-Katalog | Tool-Editor & Sandbox-Tester |
 | :---: | :---: |
@@ -63,7 +63,7 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
 - **Mitgelieferte Standard-Tools** *(englische Schemas & System-Prompt-Hinweise für zuverlässigeres LLM-Tool-Calling)*:
   - `get_current_time` – Aktuelles Datum, Uhrzeit, Wochentag und IANA-Zeitzone.
   - `calculate` – Sicherer Auswerter für mathematische Ausdrücke.
-  - `web_search_serper_jina` – Web- & Nachrichtensuche (unterstützt optionale Serper.dev- oder Jina-Search-API-Keys, mit Wikipedia/Wikinews-Fallback).
+  - `web_search` – Vereinheitlichte Web- & Nachrichtensuche (unterstützt optionale Serper.dev/Google-, Jina-Search-, Tavily- oder selbst gehostete SearXNG-Anbieter, mit Tagesschau-/Wikipedia-/Wikinews-Fallback).
   - `read_webpage` – Lädt Webseiten und wandelt sie in sauberes Markdown/Text um (über Jina Reader, optionalen Proxy oder direkten Fetch).
   - `wikipedia` – Sucht und lädt Wikipedia-Artikel in mehreren Sprachen.
   - `graphhopper` – Routenplanung, Mehrstopp-Routenoptimierung (VRP) und Geocoding über GraphHopper (mit optionalem OSM-Nominatim-Fallback).
@@ -78,7 +78,7 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
     - `coding_copy_path` *(Bestätigung aktiv)* – Kopiert Dateien und Ordner rekursiv innerhalb des Workspaces.
     - `coding_delete_path` *(Bestätigung aktiv)* – Löscht Dateien oder Ordner mit Schutz gegen Root-/Home-/CWD-Löschung.
     - `coding_run_powershell` *(Bestätigung aktiv)* – Führt PowerShell-Kommandos im Workspace mit UTF-8-Ausgabe, Timeout, Exit-Code und Output-Begrenzung aus.
-  - Alle Tool-Definitionen sowie das Katalog-Manifest (`index.json`) liegen im Verzeichnis [`tools/`](tools/) (inkl. optionaler Katalog-Tools wie `weather.json` für OpenWeatherMap, `run_ssh.json` für Remote-POSIX-SSH-Befehle und `web_search_tavily_searxng.json` für Tavily / SearXNG / Tagesschau sowie das Sammel-Bundle `coding_tools_bundle.json`).
+  - Alle Tool-Definitionen sowie das Katalog-Manifest (`index.json`) liegen im Verzeichnis [`tools/`](tools/) (inkl. optionaler Katalog-Tools wie `weather.json` für OpenWeatherMap und `run_ssh.json` für Remote-POSIX-SSH-Befehle sowie das Sammel-Bundle `coding_tools_bundle.json`).
 
 ### 💾 Speichern, Laden & Exportieren
 - **Chat speichern & laden (JSON)**: Speichere vollständige Chat-Verläufe (Nachrichten, Anhänge und Modell-Metadaten) als JSON und lade sie später zum Weiterführen – ohne dein aktives Einstellungs-Profil zu überschreiben.
@@ -86,7 +86,7 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
 - **Export als PDF**: Erzeugt gestochen scharfe, durchsuchbare Vektor-PDFs über den Browser-Druckdialog – inkl. KaTeX-Formeln, Codeblöcken mit Syntax-Highlighting, Tabellen, Thinking-Blöcken und angehängten Bildern.
 
 ### ⚙️ Einstellungs-Manager, Feineinstellungen & Debugging
-- **Einstellungs-Manager & Multi-Einstellungs-Profile**: Erstelle, bearbeite, **dupliziere**, lösche und verwalte mehrere benannte Parameter-Profile (z. B. *Standard*, *Coding*, *Kreativ*) – genau wie bei den Servern.
+- **Einstellungs-Manager & Multi-Einstellungs-Profile**: Erstelle, bearbeite, **dupliziere**, lösche und verwalte mehrere benannte Parameter-Profile (z. B. *Standard*, *Coding*, *Kreativ*, alphabetisch sortiert) – genau wie bei den Servern.
   - **Schnellwechsel**: Wähle das aktive Einstellungs-Profil direkt über das Dropdown in der Seitenleiste mit mehrzeiliger Parameter-Übersicht (vollständige Parameternamen) und **Verwalten**-Button.
   - **Einzeln zuschaltbare Ollama-Parameter**: Aktiviere gezielt nur die Parameter, die überschrieben werden sollen – mit Schiebereglern für begrenzte Wertebereiche und interaktiven `?`-Tooltip-Hilfen an jedem Parameter: `temperature`, `top_p`, `top_k`, `min_p`, `repeat_penalty`, `repeat_last_n`, `presence_penalty`, `frequency_penalty`, `seed`, `num_ctx` (von `512` bis `2M` mit feinen Zwischenschritten), `num_keep`, `num_predict`, `draft_num_predict`, `stop`-Sequenzen, eigener **System-Prompt**, **`keep_alive`** (`0` zum sofortigen Entladen, Vorgaben von `1m` bis `24h`, `-1` für unbegrenzt oder eigene Zeitangabe) sowie maximale Tool-Aufrufe.
   - **JSON-Import & -Export**: Exportiere einzelne Einstellungs-Profile oder alle Profile gesammelt als JSON und importiere/merge sie geräteübergreifend.

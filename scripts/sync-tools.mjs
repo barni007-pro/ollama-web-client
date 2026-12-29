@@ -14,8 +14,7 @@ const CATEGORY_MAP = {
   read_webpage: 'web',
   run_ssh: 'utility',
   weather: 'web',
-  web_search_serper_jina: 'web',
-  web_search_tavily_searxng: 'web',
+  web_search: 'web',
   wikipedia: 'web',
 };
 

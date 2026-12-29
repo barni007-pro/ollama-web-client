@@ -2,7 +2,7 @@
 
 import getCurrentTimeTool from '../tools/get_current_time.json';
 import calculateTool from '../tools/calculate.json';
-import webSearchSerperJinaTool from '../tools/web_search_serper_jina.json';
+import webSearchTool from '../tools/web_search.json';
 import readWebpageTool from '../tools/read_webpage.json';
 import wikipediaTool from '../tools/wikipedia.json';
 import graphhopperTool from '../tools/graphhopper.json';
@@ -25,7 +25,7 @@ export const TOOL_VERSION_REGEX = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 export const DEFAULT_TOOL_VERSION = '1.0.0';
 export const DEFAULT_TIMEOUT_MS = 5000;
 export const MIN_TIMEOUT_MS = 100;
-export const MAX_TIMEOUT_MS = 120000;
+export const MAX_TIMEOUT_MS = 600000;
 
 /** Normalisiert eine SemVer-Tool-Version (z. B. "1.2.0"). */
 export function normalizeToolVersion(raw) {
@@ -67,7 +67,7 @@ export function createDefaultTools() {
   return [
     normalizeTool(getCurrentTimeTool),
     normalizeTool(calculateTool),
-    normalizeTool({ ...webSearchSerperJinaTool, enabled: true }),
+    normalizeTool({ ...webSearchTool, enabled: true }),
     normalizeTool(readWebpageTool),
     normalizeTool(wikipediaTool),
     normalizeTool(graphhopperTool),

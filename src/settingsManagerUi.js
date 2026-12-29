@@ -282,7 +282,9 @@ export function initSettingsManagerUi({
   }
 
   function renderSettingsList() {
-    const profiles = loadSettingsProfiles();
+    const profiles = loadSettingsProfiles().sort((a, b) =>
+      (a.name || '').localeCompare(b.name || '', getLocale(), { sensitivity: 'base', numeric: true }),
+    );
     const activeId = getActiveSettingsId();
     listEl.innerHTML = '';
 

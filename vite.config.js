@@ -52,6 +52,7 @@ function pythonToolRunnerPlugin() {
   return {
     name: 'python-tool-runner',
     configureServer(server) {
+      if (server.httpServer) server.httpServer.requestTimeout = 0;
       server.middlewares.use('/api/tools/python', (req, res) => {
         handlePythonToolRequest(req, res);
       });
@@ -60,6 +61,7 @@ function pythonToolRunnerPlugin() {
       });
     },
     configurePreviewServer(server) {
+      if (server.httpServer) server.httpServer.requestTimeout = 0;
       server.middlewares.use('/api/tools/python', (req, res) => {
         handlePythonToolRequest(req, res);
       });

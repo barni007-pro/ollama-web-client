@@ -197,7 +197,7 @@
         </div>
         <div class="sidebar-app-version">
           <span class="sidebar-app-version-text">
-            <span data-i18n="settings.appVersion">App-Version</span>: <span id="app-version-value">1.9.0</span>
+            <span data-i18n="settings.appVersion">App-Version</span>: <span id="app-version-value">1.9.1</span>
           </span>
           <button
             type="button"
@@ -554,9 +554,9 @@
         <div class="param-row">
           <div class="param-label-group">
             <label for="setting-max-tool-iterations" class="param-label" data-i18n="settings.maxToolIterations">Max. Tool-Aufrufe</label>
-            <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipMaxToolIterations" data-tooltip="Maximale Anzahl aufeinanderfolgender Tool-Calling-Durchläufe pro Nachricht (1–100). Verhindert Endlosschleifen bei autonomen Tool-Aufrufen." aria-label="Hilfe: Max. Tool-Aufrufe">?</button>
+            <button type="button" class="param-help-btn" data-param-tooltip data-i18n-tooltip="settings.tooltipMaxToolIterations" data-tooltip="Maximale Anzahl aufeinanderfolgender Tool-Calling-Durchläufe pro Nachricht (1–200). Verhindert Endlosschleifen bei autonomen Tool-Aufrufen." aria-label="Hilfe: Max. Tool-Aufrufe">?</button>
           </div>
-          <input type="number" id="setting-max-tool-iterations" min="1" max="100" step="1" value="20" />
+          <input type="number" id="setting-max-tool-iterations" min="1" max="200" step="1" value="20" />
         </div>
 
         <div id="settings-editor-error" class="tool-editor-error" hidden></div>
@@ -755,7 +755,7 @@
           </div>
           <div class="tool-field tool-field-timeout">
             <label for="tool-timeout" data-i18n="tools.fieldTimeout">Timeout (ms)</label>
-            <input type="number" id="tool-timeout" min="100" max="120000" step="100" value="5000" />
+            <input type="number" id="tool-timeout" min="100" max="600000" step="100" value="5000" />
           </div>
         </div>
 

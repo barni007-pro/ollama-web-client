@@ -2081,7 +2081,9 @@ function applyActiveSettings() {
 function renderSettingsSelector() {
   const select = els.settingsSelect;
   if (!select) return;
-  const profiles = loadSettingsProfiles();
+  const profiles = loadSettingsProfiles().sort((a, b) =>
+    (a.name || '').localeCompare(b.name || '', getLocale(), { sensitivity: 'base', numeric: true }),
+  );
   const active = getActiveSettingsProfile();
   select.innerHTML = '';
 

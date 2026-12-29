@@ -39,16 +39,16 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
 - **Built-in Screenshot & Crop Tool**: Capture a screen, window, or tab directly from the browser (`getDisplayMedia`) and interactively crop a region—or attach the full capture—before sending.
 
 ### 🛠️ Client-Side Tool Calling, Coding Assistant & Tool Manager
-- **Visual Tool Manager & Editor**: Create, edit, toggle, import, export (JSON), or reset tools directly in the browser.
+- **Visual Tool Manager & Editor**: Create, edit, toggle, import, export (JSON), or reset tools directly in the browser (displayed in alphabetical order).
   - **Tool Versioning (`toolVersion`)**: Every tool carries a SemVer version (e.g. `1.0.0`) displayed as a badge in the Tool Manager and editable in the Tool Editor; locally edited tools are automatically flagged (`customized`).
   - **Load & Update Tools from GitHub (`☁️ GitHub Catalog`)**: Browse, install, or update official tools directly from GitHub (`tools/index.json`) inside the Tool Manager—without needing a full app update. Automatically compares installed vs. online versions, supports **Update all** and **Reinstall**, checks `minAppVersion` compatibility, preserves each tool's enabled/disabled state on update, and warns before overwriting locally customized tools.
   - Visual **Parameter Builder** (`string`, `number`, `boolean`, required flags).
   - **Execution Confirmation (`requireConfirmation`)**: Optional per-tool safety flag (shown as a `🛡️ Confirm` badge in the tool list). Before running in chat, an interactive confirmation dialog displays the tool name, runtime, active workspace, highlighted command, and JSON parameters so you can **Run** or **Deny**.
   - **Bulk Toggle Controls**: One-click buttons in the Tool Manager to enable/disable all `coding_*` tools together or toggle all tools at once.
   - Optional **System Prompt Hint** automatically appended when a tool is active.
-  - Syntax-highlighted code editor with configurable execution timeout (`100 ms` – `120,000 ms`).
+  - Syntax-highlighted code editor with configurable execution timeout (`100 ms` – `600,000 ms`, up to 10 minutes).
   - Built-in **Sandbox Tester** to test tools with custom JSON arguments before using them in chat.
-  - Configurable maximum tool-calling iterations per message (default: `20`).
+  - Configurable maximum tool-calling iterations per message (`1` – `200`, default: `20`).
 
 | Tool Manager & GitHub Catalog | Tool Editor & Sandbox Tester |
 | :---: | :---: |
@@ -63,7 +63,7 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
 - **Built-in Default Tools** *(English schemas & system prompt hints for reliable LLM tool calling)*:
   - `get_current_time` – Current date, time, weekday, and IANA timezone.
   - `calculate` – Safe mathematical expression evaluator.
-  - `web_search_serper_jina` – Web & news search (supports optional Serper.dev or Jina Search API keys, with Wikipedia/Wikinews fallback).
+  - `web_search` – Unified web & news search (supports optional Serper.dev/Google, Jina Search, Tavily, or self-hosted SearXNG, with Tagesschau/Wikipedia/Wikinews fallback).
   - `read_webpage` – Fetches and converts web pages into clean Markdown/text (via Jina Reader, optional custom proxy, or direct fetch).
   - `wikipedia` – Searches and retrieves Wikipedia articles in multiple languages.
   - `graphhopper` – Route planning, multi-stop route optimization (VRP), and geocoding via GraphHopper (with optional OSM Nominatim fallback).
@@ -78,7 +78,7 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
     - `coding_copy_path` *(confirmation enabled)* – Copies files and directories recursively within the workspace.
     - `coding_delete_path` *(confirmation enabled)* – Deletes files or folders with guards against root/home/CWD deletion.
     - `coding_run_powershell` *(confirmation enabled)* – Runs PowerShell commands in the workspace with UTF-8 output, timeout, exit code, and output truncation.
-  - All tool definitions and the catalog manifest (`index.json`) live in [`tools/`](tools/) (including optional catalog tools such as `weather.json` for OpenWeatherMap, `run_ssh.json` for remote POSIX SSH commands, and `web_search_tavily_searxng.json` for Tavily / SearXNG / Tagesschau, as well as the combined `coding_tools_bundle.json`).
+  - All tool definitions and the catalog manifest (`index.json`) live in [`tools/`](tools/) (including optional catalog tools such as `weather.json` for OpenWeatherMap and `run_ssh.json` for remote POSIX SSH commands, as well as the combined `coding_tools_bundle.json`).
 
 ### 💾 Save, Load & Export
 - **Save & Load Chat (JSON)**: Save complete chat histories (messages, attachments, and model metadata) as JSON and reload them later to resume conversations without overwriting your active settings profile.
@@ -86,7 +86,7 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
 - **Export as PDF**: Generates sharp, searchable vector PDFs via the browser's print dialog—preserving KaTeX formulas, syntax-highlighted code blocks, tables, thinking blocks, and attached images.
 
 ### ⚙️ Settings Manager, Fine-Grained Parameters & Debugging
-- **Settings Manager & Multi-Settings Profiles**: Create, edit, **duplicate**, delete, and organize multiple named parameter presets (e.g., *Standard*, *Coding*, *Creative*)—managed just like servers.
+- **Settings Manager & Multi-Settings Profiles**: Create, edit, **duplicate**, delete, and organize multiple named parameter presets (e.g., *Standard*, *Coding*, *Creative*, sorted alphabetically)—managed just like servers.
   - **Quick Switcher**: Switch active settings profiles directly from a sidebar dropdown with a multi-line full parameter name summary preview and a **Manage** button.
   - **Individually Toggleable Ollama Parameters**: Enable only the parameters you want to override—with range sliders for bounded values and interactive `?` help tooltips on every field: `temperature`, `top_p`, `top_k`, `min_p`, `repeat_penalty`, `repeat_last_n`, `presence_penalty`, `frequency_penalty`, `seed`, `num_ctx` (from `512` up to `2M` with fine-grained steps), `num_keep`, `num_predict`, `draft_num_predict`, `stop` sequences, custom **System Prompt**, **`keep_alive`** (`0` to unload immediately, presets from `1m` to `24h`, `-1` for unlimited, or custom durations), and maximum tool-calling iterations.
   - **JSON Import & Export**: Export individual settings profiles or all profiles at once as JSON and import/merge them across devices.

@@ -4,6 +4,7 @@ export const SETTINGS_STORAGE_KEY = 'ollama_settings_profiles';
 export const ACTIVE_SETTINGS_STORAGE_KEY = 'ollama_active_settings_id';
 
 export const DEFAULT_MAX_TOOL_ITERATIONS = 20;
+export const MAX_TOOL_ITERATIONS = 200;
 
 export const NUM_CTX_OPTIONS = [
   512, 1024, 2048, 4096, 8192, 12288, 16384, 24576, 32768,
@@ -23,7 +24,7 @@ export function generateSettingsId() {
 export function clampMaxToolIterations(value) {
   const num = parseInt(value, 10);
   if (!Number.isFinite(num)) return DEFAULT_MAX_TOOL_ITERATIONS;
-  return Math.max(1, Math.min(100, num));
+  return Math.max(1, Math.min(MAX_TOOL_ITERATIONS, num));
 }
 
 function normalizeParam(rawParam, fallbackValue, { integer = false, min = null, max = null } = {}) {

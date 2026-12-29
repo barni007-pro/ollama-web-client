@@ -28,7 +28,7 @@ import {
   evaluateCatalogAgainstLocal,
 } from './toolCatalog.js';
 import { executeTool } from './toolSandbox.js';
-import { t } from './i18n.js';
+import { t, getLocale } from './i18n.js';
 
 function downloadJsonFile(filename, jsonString) {
   const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8' });
@@ -244,7 +244,11 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
   }
 
   function renderToolsList() {
-    const tools = loadTools();
+    const tools = loadTools().sort((a, b) => {
+      const nameA = a.schema?.function?.name || a.id || '';
+      const nameB = b.schema?.function?.name || b.id || '';
+      return nameA.localeCompare(nameB, getLocale(), { sensitivity: 'base', numeric: true });
+    });
     updateBulkButtons(tools);
     listEl.innerHTML = '';
 
@@ -998,7 +1002,9 @@ export function initToolManagerUi({ showToast, onToolsChanged }) {
     // Updates zuerst, dann neue Tools, dann aktuelle, dann inkompatible
     const order = { update_available: 0, not_installed: 1, up_to_date: 2, incompatible: 3 };
     evaluated.sort(
-      (a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || a.entry.name.localeCompare(b.entry.name),
+      (a, b) =>
+        (order[a.status] ?? 9) - (order[b.status] ?? 9) ||
+        a.entry.name.localeCompare(b.entry.name, getLocale(), { sensitivity: 'base', numeric: true }),
     );
 
     for (const item of evaluated) {
