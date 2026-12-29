@@ -58,7 +58,7 @@ A lightweight, modern Progressive Web App (PWA) and desktop-ready web client for
   - Configure your local project directory directly in the **Tools** section of the sidebar—by typing a path or using the native OS **Folder Picker Dialog** via `/api/tools/pick-folder` (Windows, macOS, Linux).
   - Automatically passed as both working directory (`cwd`) and `CODING_WORKSPACE_ROOT` sandbox boundary to local Python tools (blocking path traversal outside the workspace) and appended to the system prompt whenever `coding_*` tools are active.
 - **Dual Execution Runtimes**:
-  - **JavaScript (Web Worker Sandbox)**: Runs isolated in a browser Web Worker (`importScripts` disabled) with `async/await` and `fetch()` support and enforced timeouts.
+  - **JavaScript (Web Worker Sandbox)**: Runs isolated in a browser Web Worker (`importScripts` disabled) with `async/await` and `fetch()` support, automatic CORS-proxy fallback (`/api/tools/proxy`) for LAN/self-hosted APIs such as SearXNG, and enforced timeouts.
   - **Python (Local Runner)**: Executes Python tools locally via `/api/tools/python` (receives parameters in `args` and `sys.argv[1]`, returns `stdout`). Even when the UI is served from Docker/NAS, it automatically falls back to a local client runner at `http://127.0.0.1:4173/api/tools/python`.
 - **Built-in Default Tools** *(English schemas & system prompt hints for reliable LLM tool calling)*:
   - `get_current_time` – Current date, time, weekday, and IANA timezone.

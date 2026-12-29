@@ -1,10 +1,21 @@
 // Isolierte Web-Worker-Sandbox für die Ausführung von Nutzer-Tools
 
+function getToolProxyUrl() {
+  if (typeof window === 'undefined') return '';
+  const proto = window.location?.protocol;
+  const origin = window.location?.origin;
+  if ((proto === 'http:' || proto === 'https:') && origin && origin !== 'null') {
+    return `${origin}/api/tools/proxy`;
+  }
+  return '';
+}
+
 /**
- * Erzeugt den Worker-Quellcode, der `importScripts` deaktiviert und
- * den Nutzer-Code innerhalb einer async-Funktion mit Parameter `args` ausführt.
+ * Erzeugt den Worker-Quellcode, der `importScripts` deaktiviert,
+ * `fetch()` mit einem automatischen Same-Origin-CORS-Proxy-Fallback versieht
+ * und den Nutzer-Code innerhalb einer async-Funktion mit Parameter `args` ausführt.
  */
-function buildWorkerSource(userCode) {
+function buildWorkerSource(userCode, proxyUrl = '') {
   return `"use strict";
 try {
   Object.defineProperty(self, 'importScripts', {
@@ -19,6 +30,82 @@ try {
     throw new Error('importScripts ist in der Tool-Sandbox deaktiviert.');
   };
 }
+
+(function () {
+  const rawFetch = typeof self.fetch === 'function' ? self.fetch.bind(self) : null;
+  const toolProxyUrl = ${JSON.stringify(proxyUrl)};
+  if (!rawFetch || !toolProxyUrl) return;
+
+  let proxyOrigin = '';
+  try {
+    proxyOrigin = new URL(toolProxyUrl).origin;
+  } catch {
+    return;
+  }
+
+  function canUseToolProxy(urlStr) {
+    if (!urlStr || typeof urlStr !== 'string') return false;
+    if (urlStr.startsWith(toolProxyUrl)) return false;
+    try {
+      const parsed = new URL(urlStr);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+      if (parsed.origin === proxyOrigin) return false;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  self.fetch = async function __proxiedFetch(input, init) {
+    const isRequestObj = typeof Request !== 'undefined' && input instanceof Request;
+    const rawUrl = isRequestObj ? input.url : String(input ?? '');
+
+    try {
+      return await rawFetch(input, init);
+    } catch (directErr) {
+      if (
+        directErr?.name === 'AbortError' ||
+        directErr?.name === 'TimeoutError' ||
+        init?.signal?.aborted ||
+        (isRequestObj && input.signal?.aborted) ||
+        !canUseToolProxy(rawUrl)
+      ) {
+        throw directErr;
+      }
+
+      const proxyHeaders = new Headers(
+        init?.headers !== undefined ? init.headers : (isRequestObj ? input.headers : undefined),
+      );
+      proxyHeaders.set('X-Tool-Target', rawUrl);
+
+      const method = (init?.method || (isRequestObj ? input.method : 'GET')).toUpperCase();
+      const proxyInit = {
+        method,
+        headers: proxyHeaders,
+        signal: init?.signal || (isRequestObj ? input.signal : undefined),
+      };
+      if (method !== 'GET' && method !== 'HEAD') {
+        if (init && init.body !== undefined) {
+          proxyInit.body = init.body;
+        } else if (isRequestObj && input.body !== null) {
+          proxyInit.body = await input.clone().arrayBuffer();
+        }
+      }
+
+      let proxyRes;
+      try {
+        proxyRes = await rawFetch(toolProxyUrl, proxyInit);
+      } catch {
+        throw directErr;
+      }
+
+      if (proxyRes.headers.get('x-tool-proxy') !== '1') {
+        throw directErr;
+      }
+      return proxyRes;
+    }
+  };
+})();
 
 async function __runUserTool(args) {
 ${userCode}
@@ -76,7 +163,7 @@ export function runToolInSandbox(userCode, args = {}, timeoutMs = 5000, signal =
     }
 
     const effectiveTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 5000;
-    const source = buildWorkerSource(userCode);
+    const source = buildWorkerSource(userCode, getToolProxyUrl());
     const blob = new Blob([source], { type: 'application/javascript' });
     const blobUrl = URL.createObjectURL(blob);
 

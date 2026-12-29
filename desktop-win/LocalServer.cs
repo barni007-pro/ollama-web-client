@@ -60,6 +60,7 @@ internal sealed class LocalServer : IDisposable
         "origin",
         "referer",
         "x-ollama-target",
+        "x-tool-target",
         "x-proxy-authorization",
         "connection",
         "keep-alive",
@@ -206,6 +207,12 @@ internal sealed class LocalServer : IDisposable
                 return;
             }
 
+            if (urlPath == "/api/tools/proxy")
+            {
+                await HandleToolProxyAsync(req, res, ct);
+                return;
+            }
+
             if (urlPath == "/ollama-proxy" || urlPath.StartsWith("/ollama-proxy/", StringComparison.Ordinal))
             {
                 var stripped = rawUrl.Length > "/ollama-proxy".Length
@@ -268,6 +275,143 @@ internal sealed class LocalServer : IDisposable
         }
 
         await ProxyDirectAsync(req, res, targetBase, normalizedSubPath, addProxyHeader: true, ct);
+    }
+
+    private async Task HandleToolProxyAsync(HttpListenerRequest req, HttpListenerResponse res, CancellationToken ct)
+    {
+        var origin = req.Headers["Origin"];
+        if (!string.IsNullOrWhiteSpace(origin))
+        {
+            if (!Uri.TryCreate(origin.Trim(), UriKind.Absolute, out var originUri) ||
+                (!originUri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase) &&
+                 !originUri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)) ||
+                originUri.Port != Port)
+            {
+                res.Headers["x-tool-proxy"] = "1";
+                await SendJsonAsync(res, 403, new { error = "Cross-Origin-Zugriff auf /api/tools/proxy ist nicht erlaubt." }, ct: ct);
+                return;
+            }
+        }
+
+        var rawTarget = req.Headers["X-Tool-Target"];
+        if (string.IsNullOrWhiteSpace(rawTarget))
+        {
+            rawTarget = req.QueryString["url"];
+        }
+
+        if (string.IsNullOrWhiteSpace(rawTarget))
+        {
+            res.Headers["x-tool-proxy"] = "1";
+            await SendJsonAsync(res, 400, new { error = "Ziel-URL fehlt (Header \"X-Tool-Target\" oder Query \"url\")." }, ct: ct);
+            return;
+        }
+
+        if (!Uri.TryCreate(rawTarget.Trim(), UriKind.Absolute, out var targetUri) ||
+            (targetUri.Scheme != Uri.UriSchemeHttp && targetUri.Scheme != Uri.UriSchemeHttps))
+        {
+            res.Headers["x-tool-proxy"] = "1";
+            await SendJsonAsync(res, 400, new { error = "Ungültige Ziel-URL für Tool-Proxy." }, ct: ct);
+            return;
+        }
+
+        if (targetUri.AbsolutePath.Equals("/api/tools/proxy", StringComparison.Ordinal))
+        {
+            res.Headers["x-tool-proxy"] = "1";
+            await SendJsonAsync(res, 400, new { error = "Rekursiver Proxy-Aufruf ist nicht erlaubt." }, ct: ct);
+            return;
+        }
+
+        using var upstreamReq = new HttpRequestMessage(new HttpMethod(req.HttpMethod), targetUri);
+
+        if (req.HasEntityBody)
+        {
+            using var ms = new MemoryStream();
+            var buffer = new byte[8192];
+            var total = 0;
+            while (true)
+            {
+                var read = await req.InputStream.ReadAsync(buffer, ct);
+                if (read <= 0) break;
+                total += read;
+                if (total > MaxBodyBytes)
+                {
+                    res.Headers["x-tool-proxy"] = "1";
+                    await SendJsonAsync(res, 413, new { error = "Request-Body zu groß (max. 2 MB)." }, ct: ct);
+                    return;
+                }
+                ms.Write(buffer, 0, read);
+            }
+            var content = new ByteArrayContent(ms.ToArray());
+            if (!string.IsNullOrWhiteSpace(req.ContentType) &&
+                MediaTypeHeaderValue.TryParse(req.ContentType, out var mediaType))
+            {
+                content.Headers.ContentType = mediaType;
+            }
+            upstreamReq.Content = content;
+        }
+
+        foreach (string? key in req.Headers.AllKeys)
+        {
+            if (string.IsNullOrEmpty(key)) continue;
+            if (StrippedRequestHeaders.Contains(key) || key.StartsWith("sec-", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var val = req.Headers[key];
+            if (val is not null)
+            {
+                upstreamReq.Headers.TryAddWithoutValidation(key, val);
+            }
+        }
+
+        HttpResponseMessage upstreamRes;
+        try
+        {
+            upstreamRes = await _httpClient.SendAsync(upstreamReq, HttpCompletionOption.ResponseHeadersRead, ct);
+        }
+        catch (HttpRequestException ex)
+        {
+            res.Headers["x-tool-proxy"] = "1";
+            var rawMsg = ex.InnerException?.Message ?? ex.Message;
+            await SendJsonAsync(res, 502, new { error = $"Zielserver nicht erreichbar: {SanitizeErrorMessage(rawMsg)}" }, ct: ct);
+            return;
+        }
+
+        using (upstreamRes)
+        {
+            res.StatusCode = (int)upstreamRes.StatusCode;
+            res.Headers["x-tool-proxy"] = "1";
+
+            foreach (var header in upstreamRes.Headers)
+            {
+                if (StrippedResponseHeaders.Contains(header.Key) ||
+                    header.Key.Equals("set-cookie", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                try { res.Headers[header.Key] = string.Join(", ", header.Value); } catch { }
+            }
+
+            foreach (var header in upstreamRes.Content.Headers)
+            {
+                if (StrippedResponseHeaders.Contains(header.Key)) continue;
+                if (header.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))
+                {
+                    res.ContentType = string.Join(", ", header.Value);
+                    continue;
+                }
+                if (header.Key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                try { res.Headers[header.Key] = string.Join(", ", header.Value); } catch { }
+            }
+
+            await using var stream = await upstreamRes.Content.ReadAsStreamAsync(ct);
+            await stream.CopyToAsync(res.OutputStream, ct);
+            res.Close();
+        }
     }
 
     private async Task ProxyDirectAsync(

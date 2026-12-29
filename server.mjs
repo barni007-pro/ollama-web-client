@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handlePythonToolRequest, handleFolderPickerRequest } from './pythonRunner.mjs';
-import { handleOllamaProxyRequest } from './ollamaProxy.mjs';
+import { handleOllamaProxyRequest, handleToolProxyRequest } from './ollamaProxy.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.join(__dirname, 'dist');
@@ -175,6 +175,11 @@ const server = http.createServer((req, res) => {
       return;
     }
     handleFolderPickerRequest(req, res);
+    return;
+  }
+
+  if (urlPath === '/api/tools/proxy') {
+    handleToolProxyRequest(req, res);
     return;
   }
 

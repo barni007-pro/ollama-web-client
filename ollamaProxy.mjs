@@ -12,6 +12,7 @@ const STRIPPED_REQUEST_HEADERS = new Set([
   'origin',
   'referer',
   'x-ollama-target',
+  'x-tool-target',
   'x-proxy-authorization',
   'connection',
   'keep-alive',
@@ -360,4 +361,332 @@ export async function handleOllamaProxyRequest(req, res, strippedPath = '/') {
   });
 
   req.pipe(proxyReq);
+}
+
+const TOOL_PROXY_MAX_BODY_BYTES = 2 * 1024 * 1024;
+const TOOL_PROXY_MAX_REDIRECTS = 5;
+
+function sendToolProxyError(res, status, message) {
+  if (res.headersSent) {
+    res.end();
+    return;
+  }
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'x-tool-proxy': '1',
+    'Cache-Control': 'no-store',
+  });
+  res.end(JSON.stringify({ error: message }));
+}
+
+function isSameOriginToolProxyRequest(req) {
+  const rawOrigin = req.headers?.origin;
+  const origin = Array.isArray(rawOrigin) ? rawOrigin[0] : rawOrigin;
+  if (!origin) return true;
+  try {
+    const parsed = new URL(origin);
+    const originHost = parsed.host.toLowerCase();
+    const allowedHosts = new Set();
+    for (const h of [req.headers?.host, req.headers?.['x-forwarded-host']]) {
+      const val = Array.isArray(h) ? h[0] : h;
+      if (val && typeof val === 'string') {
+        for (const part of val.split(',')) {
+          const trimmed = part.trim().toLowerCase();
+          if (trimmed) allowedHosts.add(trimmed);
+        }
+      }
+    }
+    return allowedHosts.has(originHost);
+  } catch {
+    return false;
+  }
+}
+
+function readRequestBodyBuffer(req, maxBytes = TOOL_PROXY_MAX_BODY_BYTES) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on('data', (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(new Error('Request-Body zu groß (max. 2 MB).'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+function performToolUpstreamRequest(targetUrl, method, headers, bodyBuf, proxyUrl, req, onCancelRef) {
+  return new Promise((resolve, reject) => {
+    const isHttps = targetUrl.protocol === 'https:';
+    const targetPort = targetUrl.port ? Number(targetUrl.port) : (isHttps ? 443 : 80);
+    const reqPath = `${targetUrl.pathname || '/'}${targetUrl.search || ''}`;
+    const reqHeaders = { ...headers, host: targetUrl.host };
+    if (bodyBuf && bodyBuf.length > 0 && !reqHeaders['content-length'] && !reqHeaders['Content-Length']) {
+      reqHeaders['Content-Length'] = String(bodyBuf.length);
+    }
+
+    const sendBodyAndEnd = (upstreamReq) => {
+      if (bodyBuf && bodyBuf.length > 0 && method !== 'GET' && method !== 'HEAD') {
+        upstreamReq.write(bodyBuf);
+      }
+      upstreamReq.end();
+    };
+
+    if (proxyUrl && isHttps) {
+      const proxyIsHttps = proxyUrl.protocol === 'https:';
+      const proxyTransport = proxyIsHttps ? https : http;
+      const proxyPort = proxyUrl.port ? Number(proxyUrl.port) : (proxyIsHttps ? 443 : 80);
+      const connectHeaders = { Host: `${targetUrl.hostname}:${targetPort}` };
+      const proxyAuth = buildProxyAuthHeader(proxyUrl, req);
+      if (proxyAuth) connectHeaders['Proxy-Authorization'] = proxyAuth;
+
+      let activeReq = null;
+      const connectReq = proxyTransport.request({
+        hostname: proxyUrl.hostname,
+        port: proxyPort,
+        method: 'CONNECT',
+        path: `${targetUrl.hostname}:${targetPort}`,
+        headers: connectHeaders,
+      });
+
+      onCancelRef.cancel = () => {
+        connectReq.destroy();
+        activeReq?.destroy();
+      };
+
+      connectReq.on('connect', (connectRes, socket) => {
+        if (connectRes.statusCode !== 200) {
+          socket.destroy();
+          reject(new Error(`Proxy-Tunnel fehlgeschlagen (HTTP ${connectRes.statusCode}).`));
+          return;
+        }
+        const ca = getCombinedCaCertificates();
+        const tlsSocket = tls.connect({
+          socket,
+          servername: targetUrl.hostname,
+          ...(ca ? { ca } : {}),
+        });
+        activeReq = http.request(
+          {
+            path: reqPath,
+            method,
+            headers: reqHeaders,
+            createConnection: () => tlsSocket,
+          },
+          resolve,
+        );
+        activeReq.on('error', (err) => {
+          tlsSocket.destroy();
+          reject(err);
+        });
+        sendBodyAndEnd(activeReq);
+      });
+
+      connectReq.on('error', reject);
+      connectReq.end();
+      return;
+    }
+
+    if (proxyUrl && !isHttps) {
+      const proxyIsHttps = proxyUrl.protocol === 'https:';
+      const proxyTransport = proxyIsHttps ? https : http;
+      const proxyPort = proxyUrl.port ? Number(proxyUrl.port) : (proxyIsHttps ? 443 : 80);
+      const proxyHeaders = { ...reqHeaders };
+      const proxyAuth = buildProxyAuthHeader(proxyUrl, req);
+      if (proxyAuth) proxyHeaders['Proxy-Authorization'] = proxyAuth;
+
+      const proxyReq = proxyTransport.request(
+        {
+          hostname: proxyUrl.hostname,
+          port: proxyPort,
+          path: `${targetUrl.origin}${reqPath}`,
+          method,
+          headers: proxyHeaders,
+        },
+        resolve,
+      );
+      onCancelRef.cancel = () => proxyReq.destroy();
+      proxyReq.on('error', reject);
+      sendBodyAndEnd(proxyReq);
+      return;
+    }
+
+    const transport = isHttps ? https : http;
+    const ca = isHttps ? getCombinedCaCertificates() : undefined;
+    const directReq = transport.request(
+      {
+        hostname: targetUrl.hostname,
+        port: targetPort,
+        path: reqPath,
+        method,
+        headers: reqHeaders,
+        ...(ca ? { ca } : {}),
+      },
+      resolve,
+    );
+    onCancelRef.cancel = () => directReq.destroy();
+    directReq.on('error', reject);
+    sendBodyAndEnd(directReq);
+  });
+}
+
+/**
+ * Same-Origin CORS-Proxy-Endpunkt (/api/tools/proxy) für clientseitige JS-Tools
+ * (z. B. SearXNG im LAN, benutzerdefinierte APIs oder read_webpage ohne CORS-Header).
+ */
+export async function handleToolProxyRequest(req, res) {
+  if (!isSameOriginToolProxyRequest(req)) {
+    sendToolProxyError(res, 403, 'Cross-Origin-Zugriff auf /api/tools/proxy ist nicht erlaubt.');
+    return;
+  }
+
+  let rawTarget = req.headers['x-tool-target'];
+  if (Array.isArray(rawTarget)) rawTarget = rawTarget[0];
+  if (!rawTarget || typeof rawTarget !== 'string' || !rawTarget.trim()) {
+    try {
+      const parsedReqUrl = new URL(req.url || '/', 'http://localhost');
+      rawTarget = parsedReqUrl.searchParams.get('url') || '';
+    } catch {
+      rawTarget = '';
+    }
+  }
+
+  if (!rawTarget || !rawTarget.trim()) {
+    sendToolProxyError(res, 400, 'Ziel-URL fehlt (Header "X-Tool-Target" oder Query "url").');
+    return;
+  }
+
+  let currentUrl;
+  try {
+    currentUrl = new URL(rawTarget.trim());
+  } catch {
+    sendToolProxyError(res, 400, 'Ungültige Ziel-URL für Tool-Proxy.');
+    return;
+  }
+
+  if (currentUrl.protocol !== 'http:' && currentUrl.protocol !== 'https:') {
+    sendToolProxyError(res, 400, 'Nur http:// und https:// werden unterstützt.');
+    return;
+  }
+  if (currentUrl.pathname === '/api/tools/proxy') {
+    sendToolProxyError(res, 400, 'Rekursiver Proxy-Aufruf ist nicht erlaubt.');
+    return;
+  }
+
+  let method = (req.method || 'GET').toUpperCase();
+  let bodyBuf = Buffer.alloc(0);
+  if (method !== 'GET' && method !== 'HEAD') {
+    try {
+      bodyBuf = await readRequestBodyBuffer(req);
+    } catch (err) {
+      sendToolProxyError(res, 413, err?.message || 'Request-Body konnte nicht gelesen werden.');
+      return;
+    }
+  }
+
+  const baseHeaders = {};
+  for (const [key, value] of Object.entries(req.headers)) {
+    const lower = key.toLowerCase();
+    if (
+      STRIPPED_REQUEST_HEADERS.has(lower) ||
+      lower.startsWith('sec-') ||
+      lower === 'content-length'
+    ) {
+      continue;
+    }
+    if (value !== undefined) {
+      baseHeaders[key] = value;
+    }
+  }
+
+  let closed = false;
+  const cancelRef = { cancel: null };
+  res.on('close', () => {
+    if (!res.writableEnded) {
+      closed = true;
+      try { cancelRef.cancel?.(); } catch {}
+    }
+  });
+
+  try {
+    let activeHeaders = { ...baseHeaders };
+    for (let hop = 0; hop <= TOOL_PROXY_MAX_REDIRECTS; hop++) {
+      if (closed) return;
+      let proxyUrl = null;
+      try {
+        proxyUrl = await getProxyUrlForTarget(currentUrl);
+      } catch {
+        proxyUrl = null;
+      }
+      if (closed) return;
+
+      const upstreamRes = await performToolUpstreamRequest(
+        currentUrl,
+        method,
+        activeHeaders,
+        bodyBuf,
+        proxyUrl,
+        req,
+        cancelRef,
+      );
+
+      const status = upstreamRes.statusCode || 502;
+      const location = upstreamRes.headers?.location;
+      if (
+        location &&
+        (status === 301 || status === 302 || status === 303 || status === 307 || status === 308) &&
+        hop < TOOL_PROXY_MAX_REDIRECTS
+      ) {
+        upstreamRes.resume();
+        const nextUrl = new URL(location, currentUrl);
+        if (nextUrl.protocol !== 'http:' && nextUrl.protocol !== 'https:') {
+          sendToolProxyError(res, 502, 'Weiterleitung auf nicht unterstütztes Protokoll blockiert.');
+          return;
+        }
+        if (nextUrl.origin !== currentUrl.origin) {
+          for (const k of Object.keys(activeHeaders)) {
+            const low = k.toLowerCase();
+            if (low === 'authorization' || low === 'x-api-key') {
+              delete activeHeaders[k];
+            }
+          }
+        }
+        if (status === 303 || ((status === 301 || status === 302) && method === 'POST')) {
+          method = 'GET';
+          bodyBuf = Buffer.alloc(0);
+          for (const k of Object.keys(activeHeaders)) {
+            if (k.toLowerCase() === 'content-type') delete activeHeaders[k];
+          }
+        }
+        currentUrl = nextUrl;
+        continue;
+      }
+
+      const responseHeaders = {};
+      for (const [key, value] of Object.entries(upstreamRes.headers)) {
+        const lower = key.toLowerCase();
+        if (lower === 'set-cookie' || lower === 'connection' || lower === 'keep-alive' || lower === 'transfer-encoding') {
+          continue;
+        }
+        if (value !== undefined) {
+          responseHeaders[key] = value;
+        }
+      }
+      responseHeaders['x-tool-proxy'] = '1';
+
+      res.writeHead(status, responseHeaders);
+      upstreamRes.pipe(res);
+      return;
+    }
+
+    sendToolProxyError(res, 502, 'Zu viele Weiterleitungen beim Tool-Proxy.');
+  } catch (err) {
+    if (closed) return;
+    sendToolProxyError(res, 502, `Zielserver nicht erreichbar: ${err?.message || String(err)}`);
+  }
 }

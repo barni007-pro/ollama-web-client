@@ -58,7 +58,7 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
   - Lege direkt in der Seitenleiste im Bereich **Tools** dein lokales Projektverzeichnis fest – per Texteingabe oder über den nativen **Ordner-Auswahldialog** via `/api/tools/pick-folder` (Windows, macOS, Linux).
   - Der gewählte Workspace wird automatisch als Arbeitsverzeichnis (`cwd`) und `CODING_WORKSPACE_ROOT`-Schutzgrenze an lokale Python-Tools übergeben (Zugriffe außerhalb des Ordners werden blockiert) und bei aktiven `coding_*`-Tools automatisch im System-Prompt ergänzt.
 - **Zwei Ausführungs-Laufzeiten**:
-  - **JavaScript (Web-Worker-Sandbox)**: Läuft isoliert im Browser-Web-Worker (ohne `importScripts`) mit `async/await`-, `fetch()`-Unterstützung und erzwungenen Timeouts.
+  - **JavaScript (Web-Worker-Sandbox)**: Läuft isoliert im Browser-Web-Worker (ohne `importScripts`) mit `async/await`- und `fetch()`-Unterstützung, automatischem CORS-Proxy-Fallback (`/api/tools/proxy`) für LAN-/Self-Hosted-APIs wie SearXNG sowie erzwungenen Timeouts.
   - **Python (Lokaler Runner)**: Führt Python-Tools lokal über `/api/tools/python` aus (Parameter in `args` und `sys.argv[1]`, Rückgabe über `stdout`). Auch wenn die Oberfläche über Docker/NAS ausgeliefert wird, fällt der Client automatisch auf einen lokalen Runner unter `http://127.0.0.1:4173/api/tools/python` zurück.
 - **Mitgelieferte Standard-Tools** *(englische Schemas & System-Prompt-Hinweise für zuverlässigeres LLM-Tool-Calling)*:
   - `get_current_time` – Aktuelles Datum, Uhrzeit, Wochentag und IANA-Zeitzone.

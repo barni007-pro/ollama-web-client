@@ -231,7 +231,7 @@
       "id": "web_search_v1",
       "name": "web_search",
       "version": 1,
-      "toolVersion": "2.0.0",
+      "toolVersion": "2.0.1",
       "runtime": "javascript",
       "enabled": true,
       "requireConfirmation": false,

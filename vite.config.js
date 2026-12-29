@@ -3,7 +3,7 @@ import { readFileSync, cpSync, existsSync, statSync, createReadStream } from 'no
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handlePythonToolRequest, handleFolderPickerRequest } from './pythonRunner.mjs';
-import { handleOllamaProxyRequest } from './ollamaProxy.mjs';
+import { handleOllamaProxyRequest, handleToolProxyRequest } from './ollamaProxy.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf-8'));
@@ -59,6 +59,9 @@ function pythonToolRunnerPlugin() {
       server.middlewares.use('/api/tools/pick-folder', (req, res) => {
         handleFolderPickerRequest(req, res);
       });
+      server.middlewares.use('/api/tools/proxy', (req, res) => {
+        handleToolProxyRequest(req, res);
+      });
     },
     configurePreviewServer(server) {
       if (server.httpServer) server.httpServer.requestTimeout = 0;
@@ -67,6 +70,9 @@ function pythonToolRunnerPlugin() {
       });
       server.middlewares.use('/api/tools/pick-folder', (req, res) => {
         handleFolderPickerRequest(req, res);
+      });
+      server.middlewares.use('/api/tools/proxy', (req, res) => {
+        handleToolProxyRequest(req, res);
       });
     },
   };
