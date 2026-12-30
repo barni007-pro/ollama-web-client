@@ -12,6 +12,7 @@ const CATEGORY_MAP = {
   get_current_time: 'utility',
   graphhopper: 'web',
   read_webpage: 'web',
+  run_remote_powershell: 'utility',
   run_ssh: 'utility',
   weather: 'web',
   web_search: 'web',

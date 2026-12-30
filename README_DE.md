@@ -78,7 +78,7 @@ Ein schlanker, moderner Progressive-Web-App-(PWA-) und Desktop-tauglicher Web-Cl
     - `coding_copy_path` *(Bestätigung aktiv)* – Kopiert Dateien und Ordner rekursiv innerhalb des Workspaces.
     - `coding_delete_path` *(Bestätigung aktiv)* – Löscht Dateien oder Ordner mit Schutz gegen Root-/Home-/CWD-Löschung.
     - `coding_run_powershell` *(Bestätigung aktiv)* – Führt PowerShell-Kommandos im Workspace mit UTF-8-Ausgabe, Timeout, Exit-Code und Output-Begrenzung aus.
-  - Alle Tool-Definitionen sowie das Katalog-Manifest (`index.json`) liegen im Verzeichnis [`tools/`](tools/) (inkl. optionaler Katalog-Tools wie `weather.json` für OpenWeatherMap und `run_ssh.json` für Remote-POSIX-SSH-Befehle sowie das Sammel-Bundle `coding_tools_bundle.json`).
+  - Alle Tool-Definitionen sowie das Katalog-Manifest (`index.json`) liegen im Verzeichnis [`tools/`](tools/) (inkl. optionaler Katalog-Tools wie `weather.json` für OpenWeatherMap, `run_ssh.json` für Remote-POSIX-SSH-Befehle und `run_remote_powershell.json` für Remote-Windows-PowerShell via WinRM/AD sowie das Sammel-Bundle `coding_tools_bundle.json`).
 
 ### 💾 Speichern, Laden & Exportieren
 - **Chat speichern & laden (JSON)**: Speichere vollständige Chat-Verläufe (Nachrichten, Anhänge und Modell-Metadaten) als JSON und lade sie später zum Weiterführen – ohne dein aktives Einstellungs-Profil zu überschreiben.
