@@ -636,13 +636,21 @@ internal sealed class LocalServer : IDisposable
         }
     }
 
+    private static readonly object PythonCacheLock = new();
+    private static (string EnvBin, string FileName, string[] PrefixArgs)? _cachedPythonCandidate;
+
+    private static string GetConfiguredPythonBin()
+    {
+        return (Environment.GetEnvironmentVariable("PYTHON_BIN") ?? "").Trim();
+    }
+
     private static List<(string FileName, string[] PrefixArgs)> GetPythonCandidates()
     {
         var candidates = new List<(string FileName, string[] PrefixArgs)>();
-        var envPython = Environment.GetEnvironmentVariable("PYTHON_BIN");
+        var envPython = GetConfiguredPythonBin();
         if (!string.IsNullOrWhiteSpace(envPython))
         {
-            candidates.Add((envPython.Trim(), Array.Empty<string>()));
+            candidates.Add((envPython, Array.Empty<string>()));
         }
         else
         {
@@ -651,6 +659,73 @@ internal sealed class LocalServer : IDisposable
             candidates.Add(("python3", Array.Empty<string>()));
         }
         return candidates;
+    }
+
+    private static (string FileName, string[] PrefixArgs)? GetCachedPythonCandidate()
+    {
+        var envBin = GetConfiguredPythonBin();
+        lock (PythonCacheLock)
+        {
+            if (_cachedPythonCandidate is { } cached &&
+                string.Equals(cached.EnvBin, envBin, StringComparison.Ordinal))
+            {
+                return (cached.FileName, cached.PrefixArgs.ToArray());
+            }
+            return null;
+        }
+    }
+
+    private static void SetCachedPythonCandidate(string fileName, string[] prefixArgs)
+    {
+        var envBin = GetConfiguredPythonBin();
+        lock (PythonCacheLock)
+        {
+            _cachedPythonCandidate = (envBin, fileName, prefixArgs.ToArray());
+        }
+    }
+
+    private static void ClearCachedPythonCandidate()
+    {
+        lock (PythonCacheLock)
+        {
+            _cachedPythonCandidate = null;
+        }
+    }
+
+    private static bool IsSameCandidate(
+        (string FileName, string[] PrefixArgs) a,
+        (string FileName, string[] PrefixArgs) b)
+    {
+        return string.Equals(a.FileName, b.FileName, StringComparison.Ordinal) &&
+               a.PrefixArgs.SequenceEqual(b.PrefixArgs, StringComparer.Ordinal);
+    }
+
+    private static List<(string FileName, string[] PrefixArgs)> GetOrderedExecutionCandidates(
+        (string FileName, string[] PrefixArgs)? preferred)
+    {
+        var defaults = GetPythonCandidates();
+        if (preferred is not { } pref) return defaults;
+
+        var ordered = new List<(string FileName, string[] PrefixArgs)> { pref };
+        foreach (var candidate in defaults)
+        {
+            if (!IsSameCandidate(candidate, pref))
+            {
+                ordered.Add(candidate);
+            }
+        }
+        return ordered;
+    }
+
+    private static bool IsWindowsStorePythonStub(int exitCode, string stdout, string stderr)
+    {
+        if (exitCode != 9009) return false;
+        var combined = $"{stderr}\n{stdout}";
+        if (string.IsNullOrWhiteSpace(combined)) return true;
+        return Regex.IsMatch(
+            combined,
+            @"microsoft store|windowsapps|app execution alias|app-ausf",
+            RegexOptions.IgnoreCase);
     }
 
     private static async Task<(bool PythonAvailable, string PythonVersion, string PythonCommand, string Error)> ProbeLocalPythonAsync(
@@ -710,8 +785,10 @@ internal sealed class LocalServer : IDisposable
                 var combined = !string.IsNullOrEmpty(stdout) ? stdout : stderr;
                 var firstLine = combined.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? "";
 
-                if (proc.ExitCode == 0 && !string.IsNullOrEmpty(firstLine) && firstLine.Contains("python", StringComparison.OrdinalIgnoreCase))
+                if (proc.ExitCode == 0 && !string.IsNullOrEmpty(firstLine) &&
+                    Regex.IsMatch(firstLine, @"^Python\s+\d", RegexOptions.IgnoreCase))
                 {
+                    SetCachedPythonCandidate(fileName, prefixArgs);
                     var commandLabel = prefixArgs.Length > 0
                         ? $"{fileName} {string.Join(" ", prefixArgs)}"
                         : fileName;
@@ -720,6 +797,10 @@ internal sealed class LocalServer : IDisposable
             }
         }
 
+        if (!ct.IsCancellationRequested)
+        {
+            ClearCachedPythonCandidate();
+        }
         return (false, "", "", "Kein Python-Interpreter gefunden (python / py / python3). Bitte Python installieren oder PYTHON_BIN setzen.");
     }
 
@@ -729,7 +810,22 @@ internal sealed class LocalServer : IDisposable
         string workspaceRoot,
         CancellationToken ct)
     {
-        var candidates = GetPythonCandidates();
+        var preferred = GetCachedPythonCandidate();
+        if (preferred is null)
+        {
+            var probe = await ProbeLocalPythonAsync(ct);
+            if (ct.IsCancellationRequested)
+            {
+                return (false, "", "Python-Ausführung abgebrochen.", false);
+            }
+            if (!probe.PythonAvailable)
+            {
+                return (false, "", probe.Error, false);
+            }
+            preferred = GetCachedPythonCandidate();
+        }
+
+        var candidates = GetOrderedExecutionCandidates(preferred);
 
         string? validWorkspace = null;
         if (!string.IsNullOrWhiteSpace(workspaceRoot))
@@ -745,8 +841,9 @@ internal sealed class LocalServer : IDisposable
             }
         }
 
-        foreach (var (fileName, prefixArgs) in candidates)
+        for (var i = 0; i < candidates.Count; i++)
         {
+            var (fileName, prefixArgs) = candidates[i];
             var psi = new ProcessStartInfo
             {
                 FileName = fileName,
@@ -780,10 +877,15 @@ internal sealed class LocalServer : IDisposable
             }
             catch (System.ComponentModel.Win32Exception)
             {
+                ClearCachedPythonCandidate();
                 continue; // Nächsten Kandidaten probieren
             }
 
-            if (proc is null) continue;
+            if (proc is null)
+            {
+                ClearCachedPythonCandidate();
+                continue;
+            }
 
             using (proc)
             {
@@ -822,10 +924,21 @@ internal sealed class LocalServer : IDisposable
 
                 if (proc.ExitCode != 0)
                 {
+                    if (IsWindowsStorePythonStub(proc.ExitCode, stdout, stderr))
+                    {
+                        ClearCachedPythonCandidate();
+                        continue; // Windows-Store-Alias überspringen und nächsten Kandidaten probieren
+                    }
+
                     var detail = !string.IsNullOrEmpty(stderr)
                         ? stderr
                         : (!string.IsNullOrEmpty(stdout) ? stdout : $"Python beendet mit Exit-Code {proc.ExitCode}");
                     return (false, "", detail, false);
+                }
+
+                if (i > 0)
+                {
+                    SetCachedPythonCandidate(fileName, prefixArgs);
                 }
 
                 return (true, stdout, "", false);

@@ -21,9 +21,16 @@ const PYTHON_BOOTSTRAP = [
   'exec(compile(_code, "<tool>", "exec"), _globals)',
 ].join('\n');
 
+let cachedPythonCandidate = null; // { envBin: string, cmd: string, prefixArgs: string[] }
+
+function getConfiguredPythonBin() {
+  return (process.env.PYTHON_BIN || '').trim();
+}
+
 function getPythonCandidates() {
-  if (process.env.PYTHON_BIN && process.env.PYTHON_BIN.trim()) {
-    return [[process.env.PYTHON_BIN.trim(), []]];
+  const envBin = getConfiguredPythonBin();
+  if (envBin) {
+    return [[envBin, []]];
   }
   if (process.platform === 'win32') {
     return [
@@ -36,6 +43,48 @@ function getPythonCandidates() {
     ['python3', []],
     ['python', []],
   ];
+}
+
+function getCachedPythonCandidate() {
+  const envBin = getConfiguredPythonBin();
+  if (cachedPythonCandidate && cachedPythonCandidate.envBin === envBin) {
+    return [cachedPythonCandidate.cmd, [...cachedPythonCandidate.prefixArgs]];
+  }
+  return null;
+}
+
+function setCachedPythonCandidate(cmd, prefixArgs) {
+  cachedPythonCandidate = {
+    envBin: getConfiguredPythonBin(),
+    cmd,
+    prefixArgs: [...prefixArgs],
+  };
+}
+
+function clearCachedPythonCandidate() {
+  cachedPythonCandidate = null;
+}
+
+function isSameCandidate(a, b) {
+  if (!a || !b) return false;
+  if (a[0] !== b[0] || a[1].length !== b[1].length) return false;
+  return a[1].every((arg, i) => arg === b[1][i]);
+}
+
+function getOrderedExecutionCandidates(preferredCandidate) {
+  const defaults = getPythonCandidates();
+  if (!preferredCandidate) return defaults;
+  return [
+    preferredCandidate,
+    ...defaults.filter((candidate) => !isSameCandidate(candidate, preferredCandidate)),
+  ];
+}
+
+function isWindowsStorePythonStub(exitCode, stdout, stderr) {
+  if (process.platform !== 'win32' || exitCode !== 9009) return false;
+  const combined = `${stderr || ''}\n${stdout || ''}`;
+  if (!combined.trim()) return true;
+  return /microsoft store|windowsapps|app execution alias|app-ausf/i.test(combined);
 }
 
 function readJsonBody(req) {
@@ -123,6 +172,9 @@ function buildCorsHeaders(origin) {
 function probePythonCandidate(candidates, idx, timeoutMs, signal) {
   return new Promise((resolve) => {
     if (idx >= candidates.length) {
+      if (!signal?.aborted) {
+        clearCachedPythonCandidate();
+      }
       resolve({
         pythonAvailable: false,
         pythonVersion: '',
@@ -202,7 +254,8 @@ function probePythonCandidate(candidates, idx, timeoutMs, signal) {
       cleanup();
 
       const versionLine = (stdout || stderr).trim().split(/\r?\n/)[0]?.trim() || '';
-      if (code === 0 && versionLine && /python/i.test(versionLine)) {
+      if (code === 0 && versionLine && /^python\s+\d/i.test(versionLine)) {
+        setCachedPythonCandidate(cmd, prefixArgs);
         const commandLabel = [cmd, ...prefixArgs].join(' ');
         resolve({
           pythonAvailable: true,
@@ -257,6 +310,7 @@ function spawnPythonCandidate(candidates, idx, payloadJson, timeoutMs, signal, w
     try {
       proc = spawn(cmd, [...prefixArgs, '-u', '-c', PYTHON_BOOTSTRAP], spawnOpts);
     } catch (err) {
+      clearCachedPythonCandidate();
       if (idx + 1 < candidates.length) {
         resolve(spawnPythonCandidate(candidates, idx + 1, payloadJson, timeoutMs, signal, workspaceRoot));
         return;
@@ -310,10 +364,13 @@ function spawnPythonCandidate(candidates, idx, payloadJson, timeoutMs, signal, w
     proc.on('error', (err) => {
       if (settled) return;
       cleanup();
-      if (err.code === 'ENOENT' && idx + 1 < candidates.length) {
-        settled = true;
-        resolve(spawnPythonCandidate(candidates, idx + 1, payloadJson, timeoutMs, signal, workspaceRoot));
-        return;
+      if (err.code === 'ENOENT') {
+        clearCachedPythonCandidate();
+        if (idx + 1 < candidates.length) {
+          settled = true;
+          resolve(spawnPythonCandidate(candidates, idx + 1, payloadJson, timeoutMs, signal, workspaceRoot));
+          return;
+        }
       }
       settled = true;
       if (err.code === 'ENOENT') {
@@ -343,9 +400,22 @@ function spawnPythonCandidate(candidates, idx, payloadJson, timeoutMs, signal, w
       }
 
       if (code !== 0) {
+        if (isWindowsStorePythonStub(code, stdout, stderr)) {
+          clearCachedPythonCandidate();
+          if (idx + 1 < candidates.length) {
+            resolve(spawnPythonCandidate(candidates, idx + 1, payloadJson, timeoutMs, signal, workspaceRoot));
+            return;
+          }
+          reject(new Error('Kein Python-Interpreter gefunden (python / py / python3). Bitte Python installieren oder PYTHON_BIN setzen.'));
+          return;
+        }
         const detail = (stderr || stdout || `Python beendet mit Exit-Code ${code}`).trim();
         reject(new Error(detail));
         return;
+      }
+
+      if (idx > 0) {
+        setCachedPythonCandidate(cmd, prefixArgs);
       }
 
       resolve(stdout.trim());
@@ -363,7 +433,7 @@ function spawnPythonCandidate(candidates, idx, payloadJson, timeoutMs, signal, w
 /**
  * Führt ein Python-Tool-Skript lokal aus.
  */
-export function runLocalPythonScript({
+export async function runLocalPythonScript({
   script,
   args = {},
   name = '',
@@ -372,7 +442,7 @@ export function runLocalPythonScript({
   workspaceRoot = '',
 }) {
   if (typeof script !== 'string' || !script.trim()) {
-    return Promise.reject(new Error('Python-Code darf nicht leer sein.'));
+    throw new Error('Python-Code darf nicht leer sein.');
   }
 
   let effectiveTimeout = Number(timeoutMs);
@@ -386,7 +456,27 @@ export function runLocalPythonScript({
     name: typeof name === 'string' ? name : '',
   });
 
-  const candidates = getPythonCandidates();
+  let preferred = getCachedPythonCandidate();
+  if (!preferred) {
+    const probe = await probeLocalPython({
+      timeoutMs: Math.min(3000, effectiveTimeout),
+      signal,
+    });
+    if (signal?.aborted) {
+      const abortErr = new Error('Python-Ausführung abgebrochen.');
+      abortErr.code = 'ABORTED';
+      throw abortErr;
+    }
+    if (!probe.pythonAvailable) {
+      throw new Error(
+        probe.error ||
+          'Kein Python-Interpreter gefunden (python / py / python3). Bitte Python installieren oder PYTHON_BIN setzen.',
+      );
+    }
+    preferred = getCachedPythonCandidate();
+  }
+
+  const candidates = getOrderedExecutionCandidates(preferred);
   return spawnPythonCandidate(candidates, 0, payloadJson, effectiveTimeout, signal, workspaceRoot);
 }
 

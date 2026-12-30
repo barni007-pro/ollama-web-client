@@ -8,10 +8,10 @@
 ;   2. Diese Datei in Inno Setup 6 öffnen und kompilieren (oder per CLI):
 ;        ISCC.exe desktop-win\OllamaWebClient.iss
 ;      Optional mit abweichender Versionsnummer:
-;        ISCC.exe /DMyAppVersion=1.9.2 desktop-win\OllamaWebClient.iss
+;        ISCC.exe /DMyAppVersion=1.9.4 desktop-win\OllamaWebClient.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.9.2"
+  #define MyAppVersion "1.9.4"
 #endif
 
 #define MyAppName "Ollama Web Client"
